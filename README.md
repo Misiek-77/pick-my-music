@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="grafiki/baner.jpg" alt="Pick My Music" width="720">
+  <img src="grafiki/udostepnij.jpg" alt="Pick My Music" width="720">
 </p>
 
 # Pick My Music

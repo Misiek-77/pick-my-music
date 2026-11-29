@@ -8,9 +8,12 @@
 <meta name="theme-color" content="#07080f">
 <meta property="og:title" content="Pick My Music">
 <meta property="og:description" content="Posłuchaj. Zgadnij, kiedy to wyszło. Ułóż swoją oś czasu.">
-<meta property="og:image" content="grafiki/baner.jpg">
+<meta property="og:image" content="https://misiek-77.github.io/pick-my-music/grafiki/udostepnij.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="apple-touch-icon" href="grafiki/ikona-180.png">
-<link rel="icon" href="grafiki/logo.jpg">
+<link rel="icon" href="grafiki/favicon-32.png" type="image/png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -264,6 +267,21 @@
   @keyframes crownIn { from { opacity: 0; transform: translateY(-14px) scale(.6) rotate(-12deg); } to { opacity: 1; transform: none; } }
   @keyframes rankIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
+  /* Samouczek pierwszej tury: dymek przy elemencie, który trzeba teraz użyć */
+  .coach { position: fixed; z-index: 40; width: min(300px, calc(100vw - 24px)); padding: 14px 16px 10px; border-radius: 16px;
+    background: rgba(24,26,44,.92); border: 1px solid rgba(25,211,192,.55); color: var(--text); font-size: 14px; line-height: 1.45;
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 18px 50px rgba(0,0,0,.5), 0 0 0 4px rgba(25,211,192,.08);
+    animation: rankIn .3s ease-out both; }
+  .coach p { margin: 0 0 8px; }
+  .coach p b { color: var(--accent-2); }
+  .coach-foot { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; }
+  .coach::before { content: ''; position: absolute; left: var(--ax, 50%); width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg);
+    background: inherit; border: inherit; border-width: 1px 0 0 1px; }
+  .coach.below::before { top: -7px; }
+  .coach.above::before { bottom: -7px; border-width: 0 1px 1px 0; }
+  .coach-target { box-shadow: 0 0 0 3px rgba(25,211,192,.55), 0 0 30px rgba(25,211,192,.35) !important; border-radius: 16px; }
+  #playBtn.coach-target { border-radius: 50%; }
+
   /* Animacje w grze */
   .card.new { animation: pop .5s ease-out; }
   @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
@@ -272,7 +290,7 @@
   @keyframes rise { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
   @keyframes shake { 0%,100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
   @media (prefers-reduced-motion: reduce) {
-    .aurora i, .disc.spin, .card.new, .result, .result.bad, .win-card, .win-card .crown, .ranking li, #endView .actions { animation: none; }
+    .aurora i, .disc.spin, .card.new, .result, .result.bad, .win-card, .win-card .crown, .ranking li, #endView .actions, .coach { animation: none; }
   }
 
   /* Telefon: zwarty układ, żeby oś czasu mieściła się na pierwszym ekranie */
@@ -343,14 +361,14 @@
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 <div class="wrap">
   <header>
-    <h1><span class="brand-mark sm" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3a9 9 0 0 1 9 9"/></svg></span><span>Pick My <span class="hl">Music</span></span></h1>
+    <h1><span class="brand-mark sm" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6.2a5.8 5.8 0 0 1 5.8 5.8"/></svg></span><span>Pick My <span class="hl">Music</span></span></h1>
     <div class="sub">Posłuchaj. Zgadnij, kiedy to wyszło. Ułóż swoją oś czasu.</div>
   </header>
 
   <!-- USTAWIENIA -->
   <section id="setup">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3a9 9 0 0 1 9 9"/></svg></div>
+      <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6.2a5.8 5.8 0 0 1 5.8 5.8"/></svg></div>
       <h1 class="brand-title">Pick My <span class="hl">Music</span></h1>
       <p class="tagline">Posłuchaj. Zgadnij, kiedy to wyszło. Ułóż swoją oś czasu.</p>
     </div>
@@ -423,6 +441,7 @@ Bartek</textarea>
         <p class="sub">Przy remisie w kartach wygrywa ten, kto ma więcej żetonów. Dodatkowy żeton dostaje ten, kto przed zatwierdzeniem wpisze rok co do joty.</p>
         <p class="sub"><b>Czas na turę.</b> Gdy czas minie, wybrane miejsce zostaje zatwierdzone. Bez wybranego miejsca karta przepada.</p>
         <p class="sub"><b>Tryb łatwy.</b> Wystarczy trafić dekadę: utwór z 1983 można położyć zarówno przed, jak i za kartą z 1987. Na płycie widać rozmytą okładkę jako podpowiedź.</p>
+        <p class="sub"><button type="button" class="linkbtn" id="tutAgain">Pokaż samouczek w następnej grze</button></p>
         <p class="sub"><b>Klawiatura i pilot TV.</b> Spacja odtwarza, strzałki ← → wybierają miejsce, Enter zatwierdza albo przechodzi dalej, M włącza i wyłącza dźwięki.</p>
       </details>
       <details>
@@ -508,6 +527,10 @@ Bartek</textarea>
     <ol class="ranking" id="ranking"></ol>
     <div class="actions"><button id="againBtn">Zagraj jeszcze raz</button></div>
   </section>
+</div>
+<div id="coach" class="coach hidden" role="status" aria-live="polite">
+  <p id="coachText"></p>
+  <div class="coach-foot"><span id="coachStep"></span><button class="linkbtn" id="coachSkip">Pomiń samouczek</button></div>
 </div>
 
 <script>
@@ -3059,27 +3082,76 @@ const SFX = { ctx: null, on: true };
 try { SFX.on = localStorage.getItem('pmm_sound') !== '0'; } catch {}
 // Kontekst audio tworzony przy pierwszym kliknięciu — poza gestem przeglądarka uruchamia go wyciszony.
 function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); } catch {} }
-function tone(seq) {
-  if (!SFX.on) return;
-  try {
-    const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)());
-    if (c.state === 'suspended') c.resume();
-    let t = c.currentTime + 0.02;
-    for (const [f, d, type = 'sine', vol = 0.16] of seq) {
-      const o = c.createOscillator(), g = c.createGain();
-      o.type = type; o.frequency.value = f;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + d);
-      o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.05);
-      t += d * 0.75;
-    }
-  } catch {}
+// ---------- efekty dźwiękowe: syntezowane w przeglądarce (Web Audio), bez plików ----------
+// Wspólny tor: lekki pogłos (wygenerowana odpowiedź sali) + kompresor, żeby nic nie było za głośne.
+function audioBus() {
+  const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)());
+  if (c.state === 'suspended') c.resume();
+  if (!SFX.bus) {
+    const comp = c.createDynamicsCompressor(), out = c.createGain(), verb = c.createConvolver(), wet = c.createGain();
+    comp.threshold.value = -18; comp.ratio.value = 4; out.gain.value = .9;
+    const len = c.sampleRate * 1.6, ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+    verb.buffer = ir; wet.gain.value = .22;
+    out.connect(comp); out.connect(verb); verb.connect(wet); wet.connect(comp); comp.connect(c.destination);
+    SFX.bus = out;
+  }
+  return { c, out: SFX.bus };
 }
+// Pojedynczy dźwięk. kind: 'mallet' (marimba), 'bell' (dzwoneczek FM), 'pad' (miękki akord), 'soft' (czysty sinus).
+function note(f, at, dur, kind = 'mallet', vol = .2) {
+  const { c, out } = audioBus(), t = c.currentTime + .02 + at;
+  const g = c.createGain(); g.connect(out);
+  const osc = (type, freq, gain) => { const o = c.createOscillator(), og = c.createGain(); o.type = type; o.frequency.value = freq; og.gain.value = gain; o.connect(og); og.connect(g); o.start(t); o.stop(t + dur + .1); return o; };
+  if (kind === 'bell') {
+    const car = osc('sine', f, 1), mod = c.createOscillator(), mg = c.createGain();
+    mod.frequency.value = f * 3.5; mg.gain.setValueAtTime(f * 1.6, t); mg.gain.exponentialRampToValueAtTime(1, t + dur);
+    mod.connect(mg); mg.connect(car.frequency); mod.start(t); mod.stop(t + dur + .1);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .005); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  } else if (kind === 'pad') {
+    for (const d of [-6, 0, 6]) { const o = osc('triangle', f, .33); o.detune.value = d; }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * .35); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  } else {
+    osc('sine', f, 1); if (kind === 'mallet') osc('sine', f * 4, .18);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  }
+}
+// Szum przez filtr — „szszsz” przy pominięciu i przejęciu karty.
+function whoosh(at, dur, from, to, vol = .12) {
+  const { c, out } = audioBus(), t = c.currentTime + .02 + at;
+  const b = c.createBuffer(1, c.sampleRate * dur, c.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+  src.buffer = b; fl.type = 'bandpass'; fl.Q.value = 1.2;
+  fl.frequency.setValueAtTime(from, t); fl.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * .4); g.gain.linearRampToValueAtTime(0, t + dur);
+  src.connect(fl); fl.connect(g); g.connect(out); src.start(t);
+}
+// Opadający, przytłumiony ton — „pudło” bez zgrzytu.
+function thud(at, f1, f2, dur, vol = .28) {
+  const { c, out } = audioBus(), t = c.currentTime + .02 + at;
+  const o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
+  o.type = 'triangle'; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  fl.type = 'lowpass'; fl.frequency.value = 900;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  o.connect(fl); fl.connect(g); g.connect(out); o.start(t); o.stop(t + dur + .1);
+}
+const play = fn => { if (!SFX.on) return; try { fn(); } catch {} };
 const sfx = {
-  ok: () => tone([[523, .13], [659, .13], [784, .26]]),
-  bad: () => tone([[233, .2, 'sawtooth', .07], [175, .35, 'sawtooth', .07]]),
-  token: () => tone([[988, .09, 'triangle'], [1319, .2, 'triangle']]),
-  steal: () => tone([[392, .1, 'triangle'], [523, .1, 'triangle'], [784, .25, 'triangle']]),
-  win: () => tone([[523, .16], [659, .16], [784, .16], [1047, .5], [784, .14], [1047, .6]])
+  tick: () => play(() => note(1568, 0, .06, 'soft', .05)),                                  // wybór miejsca na osi
+  count: () => play(() => note(1046, 0, .09, 'soft', .07)),                                 // ostatnie sekundy minutnika
+  start: () => play(() => { whoosh(0, .5, 300, 2400, .07); note(523, .28, .5, 'bell', .08); note(784, .36, .7, 'bell', .07); }),
+  ok: () => play(() => { note(659, 0, .5, 'mallet', .22); note(988, .09, .8, 'mallet', .2); note(1319, .18, 1, 'bell', .06); }),
+  bad: () => play(() => { thud(0, 300, 150, .45); thud(.16, 220, 110, .6, .22); }),
+  token: () => play(() => { note(1976, 0, .25, 'bell', .1); note(2637, .07, .5, 'bell', .09); }),
+  steal: () => play(() => { whoosh(0, .35, 500, 3000, .09); note(784, .2, .3, 'mallet', .16); note(1047, .28, .5, 'mallet', .16); }),
+  skip: () => play(() => whoosh(0, .35, 2200, 350, .08)),
+  // Zwycięstwo: miękki akord (C – E – G – H) i rozłożone dzwoneczki nad nim, ok. 2,5 s.
+  win: () => play(() => {
+    for (const f of [261.6, 329.6, 392, 493.9]) note(f, 0, 2.6, 'pad', .07);
+    [523.3, 659.3, 784, 1046.5, 1318.5].forEach((f, i) => note(f, .15 + i * .11, 1.6, 'bell', .07));
+    note(130.8, 0, 2.2, 'soft', .12);
+  })
 };
 
 // ---------- narzędzia ----------
@@ -3091,7 +3163,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const plural = (n, one, few, many) => n + ' ' + (n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? few : many);
 const utwory = n => plural(n, 'utwór', 'utwory', 'utworów');
 const karty = n => plural(n, 'karta', 'karty', 'kart');
-function show(view) { ['setup', 'loadingView', 'game', 'endView'].forEach(v => $(v).classList.toggle('hidden', v !== view)); document.body.classList.toggle('ingame', view === 'game'); document.body.classList.toggle('onsetup', view === 'setup'); }
+function show(view) { ['setup', 'loadingView', 'game', 'endView'].forEach(v => $(v).classList.toggle('hidden', v !== view)); document.body.classList.toggle('ingame', view === 'game'); document.body.classList.toggle('onsetup', view === 'setup'); if (TUT) coach(); }
 
 // JSONP tylko dla Deezera — jego API nie obsługuje CORS.
 function jsonp(url) {
@@ -3465,7 +3537,7 @@ function startTimer() {
   S.timer = setInterval(() => {
     if (gid !== S.gameId || S.phase !== 'listen') return stopTimer();
     S.timeLeft--;
-    if (S.timeLeft > 0 && S.timeLeft <= 5) tone([[880, .06, 'square', .05]]);
+    if (S.timeLeft > 0 && S.timeLeft <= 5) sfx.count();
     renderTimer();
     if (S.timeLeft <= 0) {
       stopTimer();
@@ -3485,7 +3557,7 @@ function renderTimer() {
 
 function togglePlay() {
   if (!S.audio) return;
-  if (S.audio.paused) { S.audio.play().then(() => setSpin(true)).catch(() => { $('status').textContent = 'Nie udało się odtworzyć dźwięku. Pomiń utwór.'; }); }
+  if (S.audio.paused) { TUT.heard = true; coach(); S.audio.play().then(() => setSpin(true)).catch(() => { $('status').textContent = 'Nie udało się odtworzyć dźwięku. Pomiń utwór.'; }); }
   else { S.audio.pause(); setSpin(false); }
 }
 function stopAudio() { if (S.audio) { S.audio.pause(); S.audio = null; } setSpin(false); updateRing(); }
@@ -3594,6 +3666,47 @@ function endGame(reason) {
   if (finished || !reason) sfx.win();
 }
 
+// ---------- samouczek pierwszej tury ----------
+// Trzy dymki przy pierwszej grze: płyta → miejsce na osi → Zatwierdź. Potem już się nie pokazuje.
+var TUT = { on: false, heard: false, seen3: false }; // var: show() może wołać coach() wcześniej
+try { TUT.on = !localStorage.getItem('pmm_tut_v1'); } catch {}
+function endTutorial() {
+  TUT.on = false; try { localStorage.setItem('pmm_tut_v1', '1'); } catch {}
+  coach();
+}
+function coach() {
+  const box = $('coach');
+  document.querySelectorAll('.coach-target').forEach(e => e.classList.remove('coach-target'));
+  const inGame = !$('game').classList.contains('hidden');
+  if (TUT.on && inGame && S.phase === 'reveal' && TUT.seen3) return endTutorial();
+  let step = 0;
+  if (TUT.on && inGame && S.phase === 'listen') step = !TUT.heard ? 1 : S.slot === null ? 2 : 3;
+  if (!step) { box.classList.add('hidden'); return; }
+  if (step === 3) TUT.seen3 = true;
+  const target = $(['', 'playBtn', 'timeline', 'confirmBtn'][step]);
+  $('coachText').innerHTML = [, '<b>Kliknij płytę</b>, żeby posłuchać fragmentu piosenki.',
+    'Kiedy wyszła? <b>Wybierz miejsce na osi</b>: przed, między albo za kartami.',
+    'Pewny? <b>Zatwierdź</b> i zobacz, czy trafiłeś. Trafisz — karta zostaje u ciebie.'][step];
+  $('coachStep').textContent = step + ' / 3';
+  target.classList.add('coach-target');
+  box.classList.remove('hidden');
+  placeCoach();
+}
+function placeCoach() {
+  const box = $('coach'), t = document.querySelector('.coach-target');
+  if (!t || box.classList.contains('hidden')) return;
+  const r = t.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, gap = 12;
+  const below = r.bottom + gap + h < innerHeight || r.top - gap - h < 0;
+  const left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), innerWidth - w - 12);
+  box.style.left = left + 'px';
+  box.style.top = (below ? r.bottom + gap : r.top - gap - h) + 'px';
+  box.style.setProperty('--ax', Math.min(Math.max(18, r.left + r.width / 2 - left), w - 18) + 'px');
+  box.classList.toggle('below', below); box.classList.toggle('above', !below);
+}
+addEventListener('resize', placeCoach); addEventListener('scroll', placeCoach, { passive: true });
+$('coachSkip').addEventListener('click', endTutorial);
+$('tutAgain').addEventListener('click', () => { try { localStorage.removeItem('pmm_tut_v1'); } catch {} TUT.on = true; TUT.heard = TUT.seen3 = false; $('tutAgain').textContent = 'Samouczek pokaże się w następnej grze'; });
+
 // ---------- widok ----------
 function render() {
   const p = S.players[S.turn];
@@ -3662,6 +3775,7 @@ function render() {
     }
   }
   $('timeline').innerHTML = html;
+  coach();
 }
 
 // ---------- zdarzenia ----------
@@ -3671,7 +3785,7 @@ function renderDeckTiles() {
   const tiles = Object.entries(DECKS).map(([id, d]) => {
     // Talie bez własnej grafiki dostają ikonę.
     const pic = DECK_ICONS[id] ? `<span class="ai" aria-hidden="true">${DECK_ICONS[id]}</span>`
-      : `<img src="grafiki/talia-${id}.jpg" alt="" width="256" height="256" loading="lazy">`;
+      : `<img src="grafiki/talia-${id}.jpg?v=2" alt="" width="256" height="256" loading="lazy">`;
     return `<button type="button" class="deck" role="checkbox" aria-checked="${selDecks.includes(id)}" data-deck="${id}">
       ${pic}<b>${esc(d.name)}</b><small>${d.from}–${d.to} · ${utwory(selectedSongs([id]).length)}</small></button>`;
   });
@@ -3751,7 +3865,7 @@ $('copyReports').addEventListener('click', async () => {
 });
 $('clearReports').addEventListener('click', () => { saveReports([]); renderReports(); updateDeckInfo(); });
 
-$('startBtn').addEventListener('click', () => { unlockAudio(); startGame(); });
+$('startBtn').addEventListener('click', () => { unlockAudio(); sfx.start(); startGame(); });
 $('cancelGenBtn').addEventListener('click', () => { S.cancelled = true; S.gameId = (S.gameId || 0) + 1; if (S.cancelGen) S.cancelGen(); if (S.onCancel) S.onCancel(null); });
 $('playBtn').addEventListener('click', togglePlay);
 $('confirmBtn').addEventListener('click', confirmPlacement);
@@ -3759,6 +3873,7 @@ $('skipBtn').addEventListener('click', () => {
   if (S.phase !== 'listen') return;
   const p = S.players[S.turn];
   if (tokensOn() && !S.audioFailed) { if (p.tokens < 1) return; p.tokens--; }
+  sfx.skip();
   nextTurn(true);
 });
 // Tylko z fazy odsłonięcia: podwójne kliknięcie (albo klik + Enter) nie może przeskoczyć gracza.
@@ -3771,8 +3886,8 @@ $('timeline').addEventListener('click', e => {
   const b = e.target.closest('.slot');
   if (!b || b.disabled) return;
   const i = parseInt(b.dataset.slot, 10);
-  if (S.phase === 'listen') S.slot = i;
-  else if (S.phase === 'steal' && i !== S.slot) S.stealSlot = i;
+  if (S.phase === 'listen') { S.slot = i; sfx.tick(); }
+  else if (S.phase === 'steal' && i !== S.slot) { S.stealSlot = i; sfx.tick(); }
   else return;
   render();
 });

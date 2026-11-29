@@ -1,8 +1,8 @@
 // Pick My Music — service worker: szybkie otwieranie i instalacja jako aplikacja.
 // Strona (index.html): najpierw sieć, żeby zawsze była najnowsza wersja; bez sieci — kopia z pamięci.
 // Grafiki: od razu z pamięci, w tle odświeżane. Fragmenty muzyki (iTunes/Deezer) nie są tu w ogóle obsługiwane.
-const CACHE = 'pmm-v2';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'grafiki/logo.jpg', 'grafiki/baner.jpg',
+const CACHE = 'pmm-v3';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'grafiki/favicon-32.png',
   'grafiki/ikona-192.png', 'grafiki/ikona-512.png'];
 
 self.addEventListener('install', e => {
