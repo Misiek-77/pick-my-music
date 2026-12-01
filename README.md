@@ -55,6 +55,9 @@ Opcjonalnie można wygenerować własną talię na dowolny motyw przez Gemini (w
 - Gra pamięta zagrane utwory i w kolejnych rozgrywkach najpierw losuje nowe.
 - Przycisk „Zły rok?” przy odsłoniętym utworze — zgłoszone utwory nie wracają, a listę można skopiować i odesłać do poprawki.
 - Nowoczesny ciemny wygląd z płynącym tłem; zwycięzca pojawia się na karcie, a pod nią ranking wszystkich graczy.
+- Odsłonięcie: karta obraca się i pokazuje okładkę oraz rok; linki do całego utworu w Spotify i na YouTube.
+- Przerwana gra (odświeżenie, zamknięta karta) czeka na ekranie startowym — „Wróć do gry”.
+- Samouczek pierwszej tury, wibracje na Androidzie, dźwięki syntezowane w przeglądarce.
 - Czas na turę (30, 60 albo 90 s) i tryb łatwy: wystarczy trafić dekadę, a rozmyta okładka podpowiada.
 - W trybie z żetonami dodatkowy żeton za rok co do joty.
 - Klawiatura i pilot TV: Spacja odtwarza, ← → wybierają miejsce, Enter zatwierdza, M wycisza.

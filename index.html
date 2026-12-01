@@ -267,6 +267,29 @@
   @keyframes crownIn { from { opacity: 0; transform: translateY(-14px) scale(.6) rotate(-12deg); } to { opacity: 1; transform: none; } }
   @keyframes rankIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
+  /* Odsłonięcie: karta obraca się i pokazuje okładkę oraz rok */
+  .result.has-flip { display: flex; gap: 14px; align-items: flex-start; }
+  .result-body { flex: 1; min-width: 0; }
+  .flip { flex: none; width: 92px; height: 92px; perspective: 700px; }
+  .flip-in { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; animation: flipIn .75s .05s cubic-bezier(.3,.7,.3,1.15) both; }
+  .flip .face { position: absolute; inset: 0; border-radius: 14px; -webkit-backface-visibility: hidden; backface-visibility: hidden; overflow: hidden; }
+  .flip .back { display: grid; place-items: center; background: var(--grad); color: #fff; font: 700 34px var(--display); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+  .flip .front { transform: rotateY(180deg); background: #1b1d30 center / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+  .flip .front::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgba(5,6,12,.85)); }
+  .flip .front span { position: absolute; left: 8px; bottom: 6px; z-index: 1; font: 700 22px var(--display); letter-spacing: -.5px; color: #fff; }
+  @keyframes flipIn { from { transform: rotateY(0) scale(.92); } 60% { transform: rotateY(195deg) scale(1.04); } to { transform: rotateY(180deg) scale(1); } }
+  .listen-links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .listen-links a { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text); text-decoration: none;
+    padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.07); border: 1px solid var(--line); }
+  .listen-links a:hover { border-color: var(--line-2); background: rgba(255,255,255,.12); }
+  .listen-links svg { width: 13px; height: 13px; }
+  /* Przerwana gra: pasek z propozycją powrotu na ekranie startowym */
+  .resume { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 16px; border-radius: 18px;
+    background: rgba(25,211,192,.08); border: 1px solid rgba(25,211,192,.4); }
+  .resume div { flex: 1; min-width: 180px; }
+  .resume b { display: block; }
+  .resume small { color: var(--muted); }
+
   /* Samouczek pierwszej tury: dymek przy elemencie, który trzeba teraz użyć */
   .coach { position: fixed; z-index: 40; width: min(300px, calc(100vw - 24px)); padding: 14px 16px 10px; border-radius: 16px;
     background: rgba(24,26,44,.92); border: 1px solid rgba(25,211,192,.55); color: var(--text); font-size: 14px; line-height: 1.45;
@@ -291,6 +314,7 @@
   @keyframes shake { 0%,100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
   @media (prefers-reduced-motion: reduce) {
     .aurora i, .disc.spin, .card.new, .result, .result.bad, .win-card, .win-card .crown, .ranking li, #endView .actions, .coach { animation: none; }
+    .flip-in { animation: none; transform: rotateY(180deg); }
   }
 
   /* Telefon: zwarty układ, żeby oś czasu mieściła się na pierwszym ekranie */
@@ -354,6 +378,9 @@
     .result .extra .small-btn { flex: none; padding: 7px 12px; font-size: 13px; }
     .result .report { margin-top: 4px; }
     .result .linkbtn { padding: 2px 0; }
+    .flip { width: 68px; height: 68px; }
+    .flip .front span { font-size: 18px; }
+    .result.has-flip { gap: 10px; }
   }
 </style>
 </head>
@@ -371,6 +398,11 @@
       <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6.2a5.8 5.8 0 0 1 5.8 5.8"/></svg></div>
       <h1 class="brand-title">Pick My <span class="hl">Music</span></h1>
       <p class="tagline">Posłuchaj. Zgadnij, kiedy to wyszło. Ułóż swoją oś czasu.</p>
+    </div>
+    <div class="resume hidden" id="resumeBox">
+      <div><b>Przerwana gra</b><small id="resumeInfo"></small></div>
+      <button class="small-btn" id="resumeBtn">Wróć do gry</button>
+      <button class="ghost small-btn" id="resumeDrop">Odrzuć</button>
     </div>
     <div class="panel">
       <h2>Nowa gra</h2>
@@ -3198,6 +3230,9 @@ function crackle(at, dur, vol = .05) {
   s.connect(hp); hp.connect(g); s.start(t); voiceOut(c, b, g, 0, 0);
 }
 const play = fn => { if (!SFX.on) return; try { fn(); } catch {} };
+// Wibracje (Android; iPhone nie pozwala stronom wibrować). Działają także przy wyłączonym dźwięku.
+const HAPTIC = { ok: [35], bad: [70, 70, 70], steal: [25, 40, 25, 40, 60], token: [15, 40, 15], win: [90, 70, 90, 70, 260], tick: [8] };
+const buzz = pat => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive) && !matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate(pat); } catch {} };
 // Nuty (Hz): skala C-dur w okolicach C5–C7.
 const N = { C4: 261.63, E4: 329.63, G4: 392, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880, B5: 987.77, C6: 1046.5, E6: 1318.51, G6: 1567.98, B6: 1975.53, C7: 2093, E7: 2637.02 };
 const sfx = {
@@ -3225,6 +3260,7 @@ const sfx = {
     bell(N.C7, .85, .05, 0, 2.2); bell(N.E7, .95, .03, .2, 2);
   })
 };
+for (const [k, pat] of Object.entries(HAPTIC)) { const f = sfx[k]; sfx[k] = (...a) => { buzz(pat); return f(...a); }; }
 
 // ---------- narzędzia ----------
 // Tasowanie Fishera–Yatesa na kryptograficznym generatorze liczb losowych.
@@ -3689,20 +3725,74 @@ function reveal(how) {
   if (!bought) trackTry(p, gets === p, y);
   // Przejęta karta: pokaż w wyniku, gdzie trafiła na osi przejmującego.
   const stolenTo = gets && gets !== p ? `<div class="sub">Oś ${esc(gets.name)}: ${sortedCards(gets).map(x => x === c ? `<b style="color:var(--ok)">${x.year}</b>` : x.year).join(' · ')}</div>` : '';
-  ({ ok: sfx.ok, steal: sfx.steal, bad: sfx.bad })[cls]();
-  if (yearBonus) setTimeout(sfx.token, 450);
+  // dźwięk i wibracja w chwili, gdy karta kończy się obracać
+  const gidR = S.gameId;
+  setTimeout(() => { if (gidR === S.gameId) ({ ok: sfx.ok, steal: sfx.steal, bad: sfx.bad })[cls](); }, 380);
+  if (yearBonus) setTimeout(sfx.token, 850);
   const bonus = tokensOn() && !bought && how !== 'timeout'
     ? `<div class="extra" id="bonusBox"><span class="q">${esc(speaker(p))}: tytuł i wykonawca trafione przed odsłonięciem?</span>
         <button class="small-btn" id="bonusYes" ${p.tokens >= TOKENS_MAX ? 'disabled title="Masz już najwięcej żetonów"' : ''}>Tak, +1 żeton</button></div>` : '';
-  $('result').innerHTML = `<div class="result ${cls}">
+  const art = c.art ? ` style="background-image:url('${encodeURI(c.art).replace(/'/g, '%27')}')"` : '';
+  $('result').innerHTML = `<div class="result has-flip ${cls}">
+    <div class="flip" aria-hidden="true"><div class="flip-in"><div class="face back">?</div><div class="face front"${art}><span>${c.year}</span></div></div></div>
+    <div class="result-body">
     <div>${msg}</div>
     <div class="song">${esc(c.title)} — ${esc(c.artist)}, <span style="color:var(--accent-2)">${c.year}</span></div>
+    ${listenLinks(c)}
     ${stolenTo}
     ${bonus}
-    <div class="report" id="reportBox"><button class="linkbtn" id="reportBtn">Zły rok?</button></div></div>`;
+    <div class="report" id="reportBox"><button class="linkbtn" id="reportBtn">Zły rok?</button></div></div></div>`;
   render();
   const winner = S.players.find(pl => pl.cards.length >= S.target);
   if (winner) { const gid = S.gameId; setTimeout(() => { if (gid === S.gameId) endGame(); }, 2200); }
+}
+
+// „Posłuchaj całości”: wyszukiwanie utworu w Spotify i na YouTube (nowa karta).
+function listenLinks(c) {
+  const q = encodeURIComponent(c.artist + ' ' + c.title);
+  const ico = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+  return `<div class="listen-links"><a href="https://open.spotify.com/search/${q}" target="_blank" rel="noopener">${ico}Spotify</a>` +
+    `<a href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener">${ico}YouTube</a></div>`;
+}
+
+// ---------- zapis gry: po odświeżeniu strony można wrócić do przerwanej gry ----------
+const SAVE_KEY = 'pmm_save_v1';
+const cardData = c => ({ title: c.title, artist: c.artist, year: c.year, ...(c.art ? { art: c.art } : {}), ...(c.deck ? { deck: c.deck } : {}) });
+function saveGame() {
+  if (!S.players.length || !['listen', 'challenge', 'steal', 'reveal'].includes(S.phase)) return;
+  const deck = S.deck.slice(-150).map(cardData); // wierzch talii wystarczy na resztę gry (Mix ma ponad 2000 utworów)
+  // Utwór z tej tury, jeszcze nieodsłonięty, wraca na wierzch talii — po powrocie zagra jeszcze raz.
+  if (S.phase !== 'reveal' && S.current) deck.push(cardData(S.current));
+  const data = { at: Date.now(), turn: S.turn, revealed: S.phase === 'reveal', target: S.target, mode: S.mode, teams: S.teams, easy: S.easy,
+    timeLimit: S.timeLimit, fromDecks: S.fromDecks, deck,
+    players: S.players.map(p => ({ name: p.name, members: p.members, mi: p.mi, tokens: p.tokens, g: p.g || null, cards: p.cards.map(cardData) })) };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch {}
+}
+function loadSave() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (d && Date.now() - d.at < 24 * 3600 * 1000 && d.players && d.players.length && d.deck) return d;
+  } catch {}
+  return null;
+}
+function dropSave() { try { localStorage.removeItem(SAVE_KEY); } catch {} renderResume(); }
+function renderResume() {
+  const d = loadSave(), box = $('resumeBox');
+  box.classList.toggle('hidden', !d);
+  if (!d) return;
+  $('resumeInfo').textContent = d.players.map(p => `${p.name} ${p.cards.length}/${d.target}`).join(' · ');
+}
+function resumeGame() {
+  const d = loadSave();
+  if (!d) return renderResume();
+  unlockAudio();
+  S.gameId = (S.gameId || 0) + 1; S.prefetch = null;
+  Object.assign(S, { target: d.target, mode: d.mode, teams: d.teams, easy: d.easy, timeLimit: d.timeLimit, fromDecks: d.fromDecks,
+    deck: d.deck, stealer: null, stealSlot: null, notice: '' });
+  S.players = d.players.map(p => ({ ...p, g: p.g || undefined }));
+  S.turn = d.turn;
+  show('game');
+  nextTurn(!d.revealed); // po odsłonięciu — kolejny gracz; w trakcie tury — ten sam gracz od nowa
 }
 
 // Kto mówi w tej turze: w drużynie — kolejna osoba ze składu.
@@ -3733,6 +3823,7 @@ function endGame(reason) {
     return `<li style="--i:${i}"><span class="pos">${pos}.</span><span class="nm">${esc(p.name)}</span><span class="cnt">${karty(p.cards.length)}</span>${extra ? `<small>${extra}</small>` : ''}</li>`;
   }).join('');
   recordGame(winners, finished);
+  dropSave();
   renderStats();
   show('endView');
   if (finished || !reason) sfx.win();
@@ -3847,6 +3938,7 @@ function render() {
     }
   }
   $('timeline').innerHTML = html;
+  saveGame();
   coach();
 }
 
@@ -3999,7 +4091,10 @@ $('result').addEventListener('click', e => {
 function renderSound() { $('soundBtn').textContent = SFX.on ? '🔊 Dźwięki' : '🔇 Bez dźwięków'; $('soundBtn').setAttribute('aria-pressed', String(SFX.on)); }
 $('soundBtn').addEventListener('click', () => { SFX.on = !SFX.on; try { localStorage.setItem('pmm_sound', SFX.on ? '1' : '0'); } catch {} renderSound(); if (SFX.on) sfx.token(); });
 $('quitBtn').addEventListener('click', () => endGame('Gra przerwana.'));
-$('againBtn').addEventListener('click', () => { S.prefetch = null; updateDeckInfo(); show('setup'); });
+$('againBtn').addEventListener('click', () => { S.prefetch = null; updateDeckInfo(); renderResume(); show('setup'); });
+$('resumeBtn').addEventListener('click', resumeGame);
+$('resumeDrop').addEventListener('click', dropSave);
+renderResume();
 
 // Instalacja jako aplikacja (PWA)
 let installEvt = null;
