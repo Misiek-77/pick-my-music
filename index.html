@@ -524,14 +524,14 @@ Bartek</textarea>
         </button>
         <div class="stage-info">
           <p class="who"><span id="who"></span> <span class="timer hidden" id="timer" role="timer" aria-live="off"></span></p>
-          <p class="status" id="status"></p>
+          <p class="status" id="status" aria-live="polite"></p>
           <div class="actions">
             <button id="confirmBtn" disabled>Zatwierdź</button>
             <button class="ghost" id="skipBtn">Pomiń utwór</button>
             <button id="nextBtn" class="hidden">Następny gracz</button>
           </div>
           <div id="tokenBar" class="extra hidden"></div>
-          <div id="result"></div>
+          <div id="result" aria-live="polite"></div>
         </div>
       </div>
     </div>
@@ -3049,7 +3049,7 @@ function recordGame(winnerNames, finished) {
   if (!S.players.some(p => p.g && p.g.tries)) return;
   const s = loadStats();
   s.games++;
-  for (const id of (S.fromDecks ? selDecks : ['gemini'])) s.decks[id] = (s.decks[id] || 0) + 1;
+  for (const id of (S.fromDecks ? (S.decks || selDecks) : ['gemini'])) s.decks[id] = (s.decks[id] || 0) + 1;
   for (const p of S.players) {
     const k = p.name.trim().toLowerCase();
     const sp = s.players[k] || (s.players[k] = { name: p.name, games: 0, wins: 0, tries: 0, hits: 0, best: 0, dec: {} });
@@ -3267,6 +3267,7 @@ for (const [k, pat] of Object.entries(HAPTIC)) { const f = sfx[k]; sfx[k] = (...
 const randInt = n => { const b = new Uint32Array(1); const lim = Math.floor(0x100000000 / n) * n; let x; do { crypto.getRandomValues(b); x = b[0]; } while (x >= lim); return x % n; };
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = randInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/['’.]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const cssUrl = u => String(u || '').replace(/["'()\\\s]/g, ch => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0'));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, few, many) => n + ' ' + (n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? few : many);
 const utwory = n => plural(n, 'utwór', 'utwory', 'utworów');
@@ -3453,6 +3454,8 @@ Zwróć WYŁĄCZNIE tablicę JSON obiektów: {"title": string, "artist": string,
         count = (text.match(/"year"\s*:/g) || []).length;
         setBar(Math.min(count / TARGET, 1));
       }
+      // Ostatnia linia strumienia może nie mieć końcowego znaku nowej linii.
+      if (buf.startsWith('data:')) { try { const j = JSON.parse(buf.slice(5)); text += (j?.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join(''); } catch {} }
       return { status: 200, text };
     } catch (e) {
       if (ctrl.signal.reason === 'cancel') throw new Error('Anulowano.');
@@ -3491,7 +3494,7 @@ Zwróć WYŁĄCZNIE tablicę JSON obiektów: {"title": string, "artist": string,
   let list;
   try { list = JSON.parse(text.replace(/^```json|```$/g, '')); }
   catch { throw new Error('Gemini zwróciło uszkodzoną listę. Spróbuj jeszcze raz.'); }
-  if (!Array.isArray(list)) list = list.songs || [];
+  if (!Array.isArray(list)) list = (list && Array.isArray(list.songs)) ? list.songs : [];
   const seen = new Set();
   return list
     .map(s => ({ title: String(s.title || '').trim(), artist: String(s.artist || '').trim(), year: parseInt(s.year, 10) }))
@@ -3504,6 +3507,7 @@ async function startGame() {
   $('setupErr').textContent = '';
   S.gameId = (S.gameId || 0) + 1; S.prefetch = null;
   S.teams = $('teams').checked;
+  S.decks = [...selDecks];
   S.easy = $('easy').checked;
   S.timeLimit = parseInt($('timeLimit').value, 10) || 0;
   try { localStorage.setItem('pmm_opts', JSON.stringify({ easy: S.easy, timeLimit: S.timeLimit, target: $('target').value })); } catch {}
@@ -3668,7 +3672,7 @@ function togglePlay() {
   if (S.audio.paused) { TUT.heard = true; coach(); S.audio.play().then(() => setSpin(true)).catch(() => { $('status').textContent = 'Nie udało się odtworzyć dźwięku. Pomiń utwór.'; }); }
   else { S.audio.pause(); setSpin(false); }
 }
-function stopAudio() { if (S.audio) { S.audio.pause(); S.audio = null; } setSpin(false); updateRing(); }
+function stopAudio() { const a = S.audio; S.audio = null; if (a) { a.pause(); a.removeAttribute('src'); try { a.load(); } catch {} } setSpin(false); updateRing(); }
 function setSpin(on) { $('disc').classList.toggle('spin', on); }
 function updateRing() {
   const a = S.audio, len = 653.45;
@@ -3709,14 +3713,14 @@ function reveal(how) {
   const st = S.stealer !== null ? S.players[S.stealer] : null;
   let gets = null, msg, cls, yearBonus = false;
   if (bought) {
-    gets = p; cls = 'ok'; msg = `Kupione za ${BUY_COST} żetony — karta trafia na oś: ${p.name}.`;
+    gets = p; cls = 'ok'; msg = `Kupione za ${BUY_COST} żetony — karta trafia na oś: ${esc(p.name)}.`;
   } else if (how === 'timeout') {
     cls = 'bad'; msg = 'Czas minął! Karta przepada.';
   } else {
     if (st) st.tokens--;
-    if (fits(cards, S.slot, y)) { gets = p; cls = 'ok'; msg = 'Dobrze! Karta zostaje u ciebie.' + (st ? ` Przejęcie nieudane, żeton traci: ${st.name}.` : ''); }
-    else if (st && fits(cards, S.stealSlot, y)) { gets = st; cls = 'steal'; msg = `Pudło! Kartę przejmuje: ${st.name}.`; }
-    else { cls = 'bad'; msg = 'Pudło. Karta przepada.' + (st ? ` Przejęcie też chybione (${st.name} traci żeton).` : ''); }
+    if (fits(cards, S.slot, y)) { gets = p; cls = 'ok'; msg = 'Dobrze! Karta zostaje u ciebie.' + (st ? ` Przejęcie nieudane, żeton traci: ${esc(st.name)}.` : ''); }
+    else if (st && fits(cards, S.stealSlot, y)) { gets = st; cls = 'steal'; msg = `Pudło! Kartę przejmuje: ${esc(st.name)}.`; }
+    else { cls = 'bad'; msg = 'Pudło. Karta przepada.' + (st ? ` Przejęcie też chybione (${esc(st.name)} traci żeton).` : ''); }
     if (S.easy && gets) msg += ' (w trybie łatwym liczy się dekada)';
     // Bonus za dokładny rok (tryb z żetonami): gracz wpisał rok przed odsłonięciem.
     if (tokensOn() && parseInt(S.yearGuess, 10) === y && p.tokens < TOKENS_MAX) { p.tokens++; yearBonus = true; msg += ` Rok co do joty: +1 żeton!`; }
@@ -3732,7 +3736,7 @@ function reveal(how) {
   const bonus = tokensOn() && !bought && how !== 'timeout'
     ? `<div class="extra" id="bonusBox"><span class="q">${esc(speaker(p))}: tytuł i wykonawca trafione przed odsłonięciem?</span>
         <button class="small-btn" id="bonusYes" ${p.tokens >= TOKENS_MAX ? 'disabled title="Masz już najwięcej żetonów"' : ''}>Tak, +1 żeton</button></div>` : '';
-  const art = c.art ? ` style="background-image:url('${encodeURI(c.art).replace(/'/g, '%27')}')"` : '';
+  const art = c.art ? ` style="background-image:url('${cssUrl(c.art)}')"` : '';
   $('result').innerHTML = `<div class="result has-flip ${cls}">
     <div class="flip" aria-hidden="true"><div class="flip-in"><div class="face back">?</div><div class="face front"${art}><span>${c.year}</span></div></div></div>
     <div class="result-body">
@@ -3764,7 +3768,7 @@ function saveGame() {
   // Utwór z tej tury, jeszcze nieodsłonięty, wraca na wierzch talii — po powrocie zagra jeszcze raz.
   if (S.phase !== 'reveal' && S.current) deck.push(cardData(S.current));
   const data = { at: Date.now(), turn: S.turn, revealed: S.phase === 'reveal', target: S.target, mode: S.mode, teams: S.teams, easy: S.easy,
-    timeLimit: S.timeLimit, fromDecks: S.fromDecks, deck,
+    timeLimit: S.timeLimit, fromDecks: S.fromDecks, decks: S.decks, deck,
     players: S.players.map(p => ({ name: p.name, members: p.members, mi: p.mi, tokens: p.tokens, g: p.g || null, cards: p.cards.map(cardData) })) };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch {}
 }
@@ -3787,11 +3791,15 @@ function resumeGame() {
   if (!d) return renderResume();
   unlockAudio();
   S.gameId = (S.gameId || 0) + 1; S.prefetch = null;
-  Object.assign(S, { target: d.target, mode: d.mode, teams: d.teams, easy: d.easy, timeLimit: d.timeLimit, fromDecks: d.fromDecks,
-    deck: d.deck, stealer: null, stealSlot: null, notice: '' });
-  S.players = d.players.map(p => ({ ...p, g: p.g || undefined }));
-  S.turn = d.turn;
+  Object.assign(S, { target: d.target || 10, mode: d.mode === 'tokens' ? 'tokens' : 'classic', teams: !!d.teams, easy: !!d.easy,
+    timeLimit: d.timeLimit || 0, fromDecks: d.fromDecks !== false, decks: d.decks, deck: d.deck, stealer: null, stealSlot: null, notice: '', phase: 'idle' });
+  S.players = d.players.map(p => ({ name: String(p.name), members: Array.isArray(p.members) ? p.members : [], mi: Number.isInteger(p.mi) ? p.mi : -1,
+    tokens: Number.isInteger(p.tokens) ? p.tokens : TOKENS_START, g: p.g || undefined, cards: Array.isArray(p.cards) ? p.cards : [] }));
+  S.turn = Math.min(Math.max(0, d.turn | 0), S.players.length - 1);
+  renderModes(); // kafelek trybu na ekranie startowym ma pokazywać tryb tej gry
   show('game');
+  // Ktoś już wygrał, ale strona odświeżyła się przed ogłoszeniem — od razu ekran zwycięzcy.
+  if (S.players.some(p => p.cards.length >= S.target)) { render(); return endGame(); }
   nextTurn(!d.revealed); // po odsłonięciu — kolejny gracz; w trakcie tury — ten sam gracz od nowa
 }
 
@@ -3917,7 +3925,7 @@ function render() {
   bar.classList.toggle('hidden', !tb);
   const lbl = $('discLabel');
   const hint = S.easy && S.current?.art && ['listen', 'challenge', 'steal'].includes(S.phase);
-  if ((S.phase === 'reveal' || hint) && S.current?.art) { lbl.style.backgroundImage = `url("${S.current.art}")`; lbl.textContent = ''; }
+  if ((S.phase === 'reveal' || hint) && S.current?.art) { lbl.style.backgroundImage = `url("${cssUrl(S.current.art)}")`; lbl.textContent = ''; }
   else { lbl.style.backgroundImage = ''; lbl.textContent = S.phase === 'loading' ? '…' : '?'; }
   lbl.classList.toggle('blurred', !!hint);
 
@@ -4120,7 +4128,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.id === 'yearGuess') { e.preventDefault(); e.target.blur(); confirmPlacement(); }
     return;
   }
-  const onButton = tag === 'button';
+  const onButton = tag === 'button' || tag === 'a';
   const key = e.key;
   if (key === ' ' || key === 'Spacebar' || key === 'MediaPlayPause') {
     e.preventDefault();
