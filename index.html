@@ -3083,74 +3083,146 @@ try { SFX.on = localStorage.getItem('pmm_sound') !== '0'; } catch {}
 // Kontekst audio tworzony przy pierwszym kliknięciu — poza gestem przeglądarka uruchamia go wyciszony.
 function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); } catch {} }
 // ---------- efekty dźwiękowe: syntezowane w przeglądarce (Web Audio), bez plików ----------
-// Wspólny tor: lekki pogłos (wygenerowana odpowiedź sali) + kompresor, żeby nic nie było za głośne.
+// Tor: każdy dźwięk → (panorama) → szyna → kompresor/limiter → głośniki,
+// a równolegle → pogłos (przyciemniony, z krótkim opóźnieniem) i delikatne echo dla dzwoneczków.
 function audioBus() {
   const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)());
-  if (c.state === 'suspended') c.resume();
-  if (!SFX.bus) {
-    const comp = c.createDynamicsCompressor(), out = c.createGain(), verb = c.createConvolver(), wet = c.createGain();
-    comp.threshold.value = -18; comp.ratio.value = 4; out.gain.value = .9;
-    const len = c.sampleRate * 1.6, ir = c.createBuffer(2, len, c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
-    verb.buffer = ir; wet.gain.value = .22;
-    out.connect(comp); out.connect(verb); verb.connect(wet); wet.connect(comp); comp.connect(c.destination);
-    SFX.bus = out;
+  if (c.state === 'suspended' && !(window.OfflineAudioContext && c instanceof OfflineAudioContext)) c.resume().catch(() => {});
+  if (!SFX.bus || SFX.busCtx !== c) {
+    const dry = c.createGain(), send = c.createGain(), echoSend = c.createGain();
+    const comp = c.createDynamicsCompressor(), master = c.createGain();
+    comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = .003; comp.release.value = .2;
+    master.gain.value = 1.35;
+    // Pogłos: stereo, ok. 2 s, z miękkim narastaniem i coraz ciemniejszym ogonem.
+    const len = Math.floor(c.sampleRate * 2.2), ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch); let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len, k = .25 + .7 * t;                      // im dalej, tym mocniejsze wygładzenie (ciemniej)
+        lp += (Math.random() * 2 - 1 - lp) * (1 - k);
+        d[i] = lp * Math.pow(1 - t, 2.6) * Math.min(1, i / (c.sampleRate * .012));
+      }
+    }
+    const verb = c.createConvolver(), pre = c.createDelay(.1), wet = c.createGain(), tone = c.createBiquadFilter();
+    verb.buffer = ir; pre.delayTime.value = .018; tone.type = 'lowpass'; tone.frequency.value = 5200; wet.gain.value = .5;
+    send.gain.value = .32;
+    // Echo: dwa odbicia, ciche, przyciemnione — tylko dla dzwoneczków.
+    const dl = c.createDelay(1), fb = c.createGain(), eTone = c.createBiquadFilter(), eOut = c.createGain();
+    dl.delayTime.value = .19; fb.gain.value = .32; eTone.type = 'lowpass'; eTone.frequency.value = 3200; eOut.gain.value = .45;
+    echoSend.connect(dl); dl.connect(eTone); eTone.connect(fb); fb.connect(dl); eTone.connect(eOut); eOut.connect(comp);
+    dry.connect(comp); dry.connect(send); send.connect(pre); pre.connect(verb); verb.connect(tone); tone.connect(wet); wet.connect(comp);
+    comp.connect(master); master.connect(c.destination);
+    SFX.bus = { dry, echo: echoSend }; SFX.busCtx = c;
   }
-  return { c, out: SFX.bus };
+  return { c, ...SFX.bus };
 }
-// Pojedynczy dźwięk. kind: 'mallet' (marimba), 'bell' (dzwoneczek FM), 'pad' (miękki akord), 'soft' (czysty sinus).
-function note(f, at, dur, kind = 'mallet', vol = .2) {
-  const { c, out } = audioBus(), t = c.currentTime + .02 + at;
-  const g = c.createGain(); g.connect(out);
-  const osc = (type, freq, gain) => { const o = c.createOscillator(), og = c.createGain(); o.type = type; o.frequency.value = freq; og.gain.value = gain; o.connect(og); og.connect(g); o.start(t); o.stop(t + dur + .1); return o; };
-  if (kind === 'bell') {
-    const car = osc('sine', f, 1), mod = c.createOscillator(), mg = c.createGain();
-    mod.frequency.value = f * 3.5; mg.gain.setValueAtTime(f * 1.6, t); mg.gain.exponentialRampToValueAtTime(1, t + dur);
-    mod.connect(mg); mg.connect(car.frequency); mod.start(t); mod.stop(t + dur + .1);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .005); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
-  } else if (kind === 'pad') {
-    for (const d of [-6, 0, 6]) { const o = osc('triangle', f, .33); o.detune.value = d; }
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * .35); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
-  } else {
-    osc('sine', f, 1); if (kind === 'mallet') osc('sine', f * 4, .18);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+// Wspólne zakończenie głosu: panorama i wysłanie na szynę (opcjonalnie też do echa).
+function voiceOut(c, bus, g, pan = 0, echo = 0) {
+  let node = g;
+  if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); node = p; }
+  node.connect(bus.dry);
+  if (echo) { const e = c.createGain(); e.gain.value = echo; node.connect(e); e.connect(bus.echo); }
+}
+const env = (g, t, vol, a, dur) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + a); g.gain.exponentialRampToValueAtTime(.0005, t + dur); };
+
+// Marimba: ton podstawowy + dwa niealikwotowe składniki (×3,93 i ×9,2), które szybko gasną, i stuknięcie pałeczki.
+function mallet(f, at, vol = .22, pan = 0, dur = .9) {
+  const b = audioBus(), c = b.c, t = c.currentTime + .02 + at, g = c.createGain();
+  env(g, t, vol, .004, dur);
+  for (const [ratio, amp, decay] of [[1, 1, dur], [3.93, .35, dur * .28], [9.2, .12, dur * .1]]) {
+    const o = c.createOscillator(), og = c.createGain();
+    o.frequency.setValueAtTime(f * ratio * 1.004, t); o.frequency.exponentialRampToValueAtTime(f * ratio, t + .04);
+    og.gain.setValueAtTime(amp, t); og.gain.exponentialRampToValueAtTime(.0005, t + decay);
+    o.connect(og); og.connect(g); o.start(t); o.stop(t + dur + .05);
   }
+  click(t, f * 6, vol * .5, g);
+  voiceOut(c, b, g, pan, .15);
 }
-// Szum przez filtr — „szszsz” przy pominięciu i przejęciu karty.
-function whoosh(at, dur, from, to, vol = .12) {
-  const { c, out } = audioBus(), t = c.currentTime + .02 + at;
-  const b = c.createBuffer(1, c.sampleRate * dur, c.sampleRate), d = b.getChannelData(0);
+// Dzwoneczek / szkło: synteza FM (stosunek 3,5), jasny atak i długi, czysty wybrzmiewający ton.
+function bell(f, at, vol = .1, pan = 0, dur = 1.4) {
+  const b = audioBus(), c = b.c, t = c.currentTime + .02 + at, g = c.createGain();
+  const car = c.createOscillator(), mod = c.createOscillator(), mg = c.createGain(), hi = c.createOscillator(), hg = c.createGain();
+  car.frequency.value = f; mod.frequency.value = f * 3.5; hi.frequency.value = f * 2.76;
+  mg.gain.setValueAtTime(f * 2.2, t); mg.gain.exponentialRampToValueAtTime(f * .05, t + dur * .6);
+  hg.gain.setValueAtTime(.18, t); hg.gain.exponentialRampToValueAtTime(.0005, t + dur * .35);
+  mod.connect(mg); mg.connect(car.frequency); car.connect(g); hi.connect(hg); hg.connect(g);
+  env(g, t, vol, .003, dur);
+  for (const o of [car, mod, hi]) { o.start(t); o.stop(t + dur + .05); }
+  voiceOut(c, b, g, pan, .55);
+}
+// Miękka plama akordu: trzy lekko rozstrojone piły przez filtr, który się otwiera.
+function pad(f, at, vol = .06, dur = 2.6, pan = 0) {
+  const b = audioBus(), c = b.c, t = c.currentTime + .02 + at, g = c.createGain(), fl = c.createBiquadFilter();
+  fl.type = 'lowpass'; fl.Q.value = .7; fl.frequency.setValueAtTime(400, t); fl.frequency.exponentialRampToValueAtTime(2600, t + dur * .45); fl.frequency.exponentialRampToValueAtTime(900, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * .3); g.gain.setValueAtTime(vol, t + dur * .55); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
+  for (const d of [-9, 0, 8]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; o.connect(fl); o.start(t); o.stop(t + dur + .05); }
+  fl.connect(g); voiceOut(c, b, g, pan, 0);
+}
+// Krótkie stuknięcie: szum przez filtr pasmowy, kilka milisekund.
+function click(t, freq, vol, dest) {
+  const c = SFX.ctx, n = Math.floor(c.sampleRate * .012), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+  const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = Math.min(freq, 9000); bp.Q.value = 1.5; g.gain.value = vol;
+  s.connect(bp); bp.connect(g); g.connect(dest); s.start(t);
+}
+// Szum z filtrem przesuwanym od–do: „szszsz” (pominięcie, przejęcie, start).
+function whoosh(at, dur, from, to, vol = .1, pan = 0) {
+  const b = audioBus(), c = b.c, t = c.currentTime + .02 + at;
+  const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
-  src.buffer = b; fl.type = 'bandpass'; fl.Q.value = 1.2;
+  const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = buf; fl.type = 'bandpass'; fl.Q.value = 1.4;
   fl.frequency.setValueAtTime(from, t); fl.frequency.exponentialRampToValueAtTime(to, t + dur);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * .4); g.gain.linearRampToValueAtTime(0, t + dur);
-  src.connect(fl); fl.connect(g); g.connect(out); src.start(t);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + dur * .45); g.gain.linearRampToValueAtTime(0, t + dur);
+  s.connect(fl); fl.connect(g); s.start(t); voiceOut(c, b, g, pan, 0);
 }
-// Opadający, przytłumiony ton — „pudło” bez zgrzytu.
-function thud(at, f1, f2, dur, vol = .28) {
-  const { c, out } = audioBus(), t = c.currentTime + .02 + at;
-  const o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
-  o.type = 'triangle'; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-  fl.type = 'lowpass'; fl.frequency.value = 900;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
-  o.connect(fl); fl.connect(g); g.connect(out); o.start(t); o.stop(t + dur + .1);
+// Stłumiona „trąbka z tłumikiem”: opadający ton z zamykającym się filtrem — pudło bez zgrzytu.
+function muted(f1, f2, at, dur, vol = .2) {
+  const b = audioBus(), c = b.c, t = c.currentTime + .02 + at, g = c.createGain(), fl = c.createBiquadFilter();
+  fl.type = 'lowpass'; fl.Q.value = 4; fl.frequency.setValueAtTime(1400, t); fl.frequency.exponentialRampToValueAtTime(260, t + dur);
+  for (const [type, m] of [['triangle', 1], ['square', .5]]) {
+    const o = c.createOscillator(), og = c.createGain(); o.type = type; og.gain.value = m * .5;
+    o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    o.connect(og); og.connect(fl); o.start(t); o.stop(t + dur + .05);
+  }
+  env(g, t, vol, .03, dur); fl.connect(g); voiceOut(c, b, g, 0, 0);
+}
+// Trzask igły na płycie (do startu gry).
+function crackle(at, dur, vol = .05) {
+  const b = audioBus(), c = b.c, t = c.currentTime + .02 + at;
+  const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() < .0015 ? (Math.random() * 2 - 1) : (Math.random() * 2 - 1) * .04;
+  const s = c.createBufferSource(), hp = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 1500; g.gain.setValueAtTime(vol, t); g.gain.linearRampToValueAtTime(0, t + dur);
+  s.connect(hp); hp.connect(g); s.start(t); voiceOut(c, b, g, 0, 0);
 }
 const play = fn => { if (!SFX.on) return; try { fn(); } catch {} };
+// Nuty (Hz): skala C-dur w okolicach C5–C7.
+const N = { C4: 261.63, E4: 329.63, G4: 392, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880, B5: 987.77, C6: 1046.5, E6: 1318.51, G6: 1567.98, B6: 1975.53, C7: 2093, E7: 2637.02 };
 const sfx = {
-  tick: () => play(() => note(1568, 0, .06, 'soft', .05)),                                  // wybór miejsca na osi
-  count: () => play(() => note(1046, 0, .09, 'soft', .07)),                                 // ostatnie sekundy minutnika
-  start: () => play(() => { whoosh(0, .5, 300, 2400, .07); note(523, .28, .5, 'bell', .08); note(784, .36, .7, 'bell', .07); }),
-  ok: () => play(() => { note(659, 0, .5, 'mallet', .22); note(988, .09, .8, 'mallet', .2); note(1319, .18, 1, 'bell', .06); }),
-  bad: () => play(() => { thud(0, 300, 150, .45); thud(.16, 220, 110, .6, .22); }),
-  token: () => play(() => { note(1976, 0, .25, 'bell', .1); note(2637, .07, .5, 'bell', .09); }),
-  steal: () => play(() => { whoosh(0, .35, 500, 3000, .09); note(784, .2, .3, 'mallet', .16); note(1047, .28, .5, 'mallet', .16); }),
-  skip: () => play(() => whoosh(0, .35, 2200, 350, .08)),
-  // Zwycięstwo: miękki akord (C – E – G – H) i rozłożone dzwoneczki nad nim, ok. 2,5 s.
+  // wybór miejsca na osi / talii — drewniane stuknięcie
+  tick: () => play(() => { const { c, dry } = audioBus(); const g = c.createGain(); g.connect(dry); click(c.currentTime + .01, 2400, .35, g); mallet(N.G6, 0, .08, 0, .12); }),
+  // ostatnie sekundy minutnika: im mniej czasu, tym wyżej
+  count: (left = 5) => play(() => mallet(N.C6 * Math.pow(2, (5 - left) / 12), 0, .15, 0, .25)),
+  // start: trzask igły, a potem wznoszący się akord dzwoneczków
+  start: () => play(() => { crackle(0, .45); whoosh(.05, .55, 250, 2600, .06); [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => bell(f, .3 + i * .07, .06, (i - 1.5) * .25, 1.3)); }),
+  // trafienie: dwie nuty marimby w górę i błysk dzwoneczka
+  ok: () => play(() => { mallet(N.E5, 0, .24, -.15); mallet(N.B5, .1, .22, .15); bell(N.E7, .2, .035, .3, .9); }),
+  // pudło: dwie opadające nuty „z tłumikiem”
+  bad: () => play(() => { muted(330, 290, 0, .28, .22); muted(262, 196, .24, .6, .25); }),
+  // żeton: moneta — dwa szybkie jasne dzwoneczki
+  token: () => play(() => { bell(N.B6, 0, .14, -.2, .5); bell(N.E7, .075, .14, .2, 1.1); }),
+  // przejęcie karty: świst i „sprytne” dwie nuty
+  steal: () => play(() => { whoosh(0, .32, 600, 3600, .08, -.3); mallet(N.G5, .2, .2, .2); mallet(N.D5 * 2, .3, .2, .3); }),
+  // pominięcie: świst w dół i opadający ton jak zwalniająca taśma
+  skip: () => play(() => { whoosh(0, .35, 2600, 300, .13, .2); muted(520, 130, .04, .35, .13); }),
+  // zwycięstwo: akord Cmaj9 narasta, kaskada dzwoneczków, na końcu błysk
   win: () => play(() => {
-    for (const f of [261.6, 329.6, 392, 493.9]) note(f, 0, 2.6, 'pad', .07);
-    [523.3, 659.3, 784, 1046.5, 1318.5].forEach((f, i) => note(f, .15 + i * .11, 1.6, 'bell', .07));
-    note(130.8, 0, 2.2, 'soft', .12);
+    for (const [f, p] of [[N.C4, -.3], [N.E4, .3], [N.G4, -.15], [N.B4, .15], [N.D5, 0]]) pad(f, 0, .045, 3, p);
+    mallet(130.81, 0, .18, 0, 1.6);
+    [N.C5, N.E5, N.G5, N.B5, N.C6, N.E6, N.G6].forEach((f, i) => bell(f, .12 + i * .09, .055, (i % 2 ? .35 : -.35), 1.8));
+    bell(N.C7, .85, .05, 0, 2.2); bell(N.E7, .95, .03, .2, 2);
   })
 };
 
@@ -3537,7 +3609,7 @@ function startTimer() {
   S.timer = setInterval(() => {
     if (gid !== S.gameId || S.phase !== 'listen') return stopTimer();
     S.timeLeft--;
-    if (S.timeLeft > 0 && S.timeLeft <= 5) sfx.count();
+    if (S.timeLeft > 0 && S.timeLeft <= 5) sfx.count(S.timeLeft);
     renderTimer();
     if (S.timeLeft <= 0) {
       stopTimer();
@@ -3798,6 +3870,7 @@ function renderDeckTiles() {
 $('deckTiles').addEventListener('click', e => {
   const b = e.target.closest('.deck');
   if (!b) return;
+  sfx.tick();
   const id = b.dataset.deck;
   if (id === 'gemini' || id === 'mix') selDecks = [id];
   else {
@@ -3835,6 +3908,7 @@ function renderModes() {
 $('modeTiles').addEventListener('click', e => {
   const b = e.target.closest('.mode');
   if (!b) return;
+  sfx.tick();
   S.mode = b.dataset.mode;
   try { localStorage.setItem('pmm_mode', S.mode); } catch {}
   renderModes();
