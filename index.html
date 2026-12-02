@@ -3113,7 +3113,9 @@ try { if (localStorage.getItem('pmm_mode') === 'tokens') S.mode = 'tokens'; } ca
 const SFX = { ctx: null, on: true };
 try { SFX.on = localStorage.getItem('pmm_sound') !== '0'; } catch {}
 // Kontekst audio tworzony przy pierwszym kliknięciu — poza gestem przeglądarka uruchamia go wyciszony.
-function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); } catch {} }
+function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); loadSamples(); } catch {} }
+// Pierwsze dotknięcie strony tworzy kontekst audio, więc nagrania zdążą się wczytać, zanim padnie „Zaczynamy”.
+addEventListener('pointerdown', () => unlockAudio(), { once: true, capture: true });
 // ---------- efekty dźwiękowe: syntezowane w przeglądarce (Web Audio), bez plików ----------
 // Tor: każdy dźwięk → (panorama) → szyna → kompresor/limiter → głośniki,
 // a równolegle → pogłos (przyciemniony, z krótkim opóźnieniem) i delikatne echo dla dzwoneczków.
@@ -3142,9 +3144,10 @@ function audioBus() {
     const dl = c.createDelay(1), fb = c.createGain(), eTone = c.createBiquadFilter(), eOut = c.createGain();
     dl.delayTime.value = .19; fb.gain.value = .32; eTone.type = 'lowpass'; eTone.frequency.value = 3200; eOut.gain.value = .45;
     echoSend.connect(dl); dl.connect(eTone); eTone.connect(fb); fb.connect(dl); eTone.connect(eOut); eOut.connect(comp);
+    const raw = c.createGain(); raw.connect(comp);
     dry.connect(comp); dry.connect(send); send.connect(pre); pre.connect(verb); verb.connect(tone); tone.connect(wet); wet.connect(comp);
     comp.connect(master); master.connect(c.destination);
-    SFX.bus = { dry, echo: echoSend }; SFX.busCtx = c;
+    SFX.bus = { dry, echo: echoSend, raw }; SFX.busCtx = c;
   }
   return { c, ...SFX.bus };
 }
@@ -3230,6 +3233,31 @@ function crackle(at, dur, vol = .05) {
   s.connect(hp); hp.connect(g); s.start(t); voiceOut(c, b, g, 0, 0);
 }
 const play = fn => { if (!SFX.on) return; try { fn(); } catch {} };
+// Nagrane efekty (ElevenLabs Sound Effects): [plik w dzwieki/, pominięta cisza na początku (s), wzmocnienie].
+// Gdy nagranie jeszcze się nie wczytało albo nie da się go odtworzyć, gra dźwięk syntezowany poniżej.
+const SAMPLE_FILES = { ok: ['ok', 0, .79], bad: ['bad', 0, 2.1], token: ['token', 0, 3.2], steal: ['steal', .12, .55], skip: ['skip', .04, .45],
+  start: ['start', 0, .9], win: ['win', 0, .8], flip: ['flip', .07, .65] };
+const SAMPLES = {};
+function loadSamples() {
+  const c = SFX.ctx;
+  if (!c || loadSamples.done) return;
+  loadSamples.done = true;
+  for (const [k, [file, off, gain]] of Object.entries(SAMPLE_FILES)) {
+    fetch(`dzwieki/${file}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))
+      .then(b => new Promise((res, rej) => c.decodeAudioData(b, res, rej))) // forma z callbackami: działa też w starszym Safari
+      .then(buf => { SAMPLES[k] = { buf, off, gain }; }).catch(() => {});
+  }
+}
+function sample(k) {
+  const s = SAMPLES[k];
+  if (!s || !SFX.ctx) return false;
+  try {
+    const b = audioBus(), c = b.c, src = c.createBufferSource(), g = c.createGain();
+    src.buffer = s.buf; g.gain.value = s.gain; src.connect(g); g.connect(b.raw);
+    src.start(c.currentTime + .01, s.off);
+    return true;
+  } catch { return false; }
+}
 // Wibracje (Android; iPhone nie pozwala stronom wibrować). Działają także przy wyłączonym dźwięku.
 const HAPTIC = { ok: [35], bad: [70, 70, 70], steal: [25, 40, 25, 40, 60], token: [15, 40, 15], win: [90, 70, 90, 70, 260], tick: [8] };
 const buzz = pat => { try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive) && !matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate(pat); } catch {} };
@@ -3260,6 +3288,7 @@ const sfx = {
     bell(N.C7, .85, .05, 0, 2.2); bell(N.E7, .95, .03, .2, 2);
   })
 };
+for (const k of Object.keys(SAMPLE_FILES)) { const synth = sfx[k] || (() => {}); sfx[k] = (...a) => { if (SFX.on && !sample(k)) synth(...a); }; }
 for (const [k, pat] of Object.entries(HAPTIC)) { const f = sfx[k]; sfx[k] = (...a) => { buzz(pat); return f(...a); }; }
 
 // ---------- narzędzia ----------
@@ -3729,6 +3758,7 @@ function reveal(how) {
   if (!bought) trackTry(p, gets === p, y);
   // Przejęta karta: pokaż w wyniku, gdzie trafiła na osi przejmującego.
   const stolenTo = gets && gets !== p ? `<div class="sub">Oś ${esc(gets.name)}: ${sortedCards(gets).map(x => x === c ? `<b style="color:var(--ok)">${x.year}</b>` : x.year).join(' · ')}</div>` : '';
+  sfx.flip(); // szelest karty na początku obrotu
   // dźwięk i wibracja w chwili, gdy karta kończy się obracać
   const gidR = S.gameId;
   setTimeout(() => { if (gidR === S.gameId) ({ ok: sfx.ok, steal: sfx.steal, bad: sfx.bad })[cls](); }, 380);
