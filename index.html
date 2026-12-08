@@ -290,6 +290,11 @@
   .resume b { display: block; }
   .resume small { color: var(--muted); }
 
+  /* Muzyka w menu: przełącznik w prawym górnym rogu ekranu startowego */
+  #setup { position: relative; }
+  .music-btn { position: absolute; top: 0; right: 0; z-index: 2; padding: 7px 14px; font-size: 13px; border-radius: 999px; }
+  .music-btn[aria-pressed="false"] { color: var(--muted); }
+
   /* Samouczek pierwszej tury: dymek przy elemencie, który trzeba teraz użyć */
   .coach { position: fixed; z-index: 40; width: min(300px, calc(100vw - 24px)); padding: 14px 16px 10px; border-radius: 16px;
     background: rgba(24,26,44,.92); border: 1px solid rgba(25,211,192,.55); color: var(--text); font-size: 14px; line-height: 1.45;
@@ -394,6 +399,7 @@
 
   <!-- USTAWIENIA -->
   <section id="setup">
+    <button type="button" class="ghost music-btn" id="musicBtn" aria-pressed="true" title="Muzyka w menu">♪ Muzyka</button>
     <div class="brand">
       <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6.2a5.8 5.8 0 0 1 5.8 5.8"/></svg></div>
       <h1 class="brand-title">Pick My <span class="hl">Music</span></h1>
@@ -839,7 +845,7 @@ tylko kochaj mnie|Zalia|2026
 kawa i papierosy|Zalia|2026
 mam kogoś lepszego|bryska|2021
 Obca|bryska|2023`],
-  s60: ['Złote lata 60. i 70.', `
+  s60: ['Lata 60.', `
 Stand by Me|Ben E. King|1961
 Twist and Shout|The Beatles|1963
 I Want to Hold Your Hand|The Beatles|1963
@@ -851,6 +857,58 @@ Respect|Aretha Franklin|1967
 What a Wonderful World|Louis Armstrong|1967
 Hey Jude|The Beatles|1968
 Sweet Caroline|Neil Diamond|1969
+Can't Help Falling in Love|Elvis Presley|1961
+Be My Baby|The Ronettes|1963
+Oh, Pretty Woman|Roy Orbison|1964
+You've Lost That Lovin' Feelin'|The Righteous Brothers|1964
+Help!|The Beatles|1965
+My Generation|The Who|1965
+California Dreamin'|The Mamas & The Papas|1965
+Unchained Melody|The Righteous Brothers|1965
+These Boots Are Made for Walkin'|Nancy Sinatra|1966
+Strangers in the Night|Frank Sinatra|1966
+Wild Thing|The Troggs|1966
+Light My Fire|The Doors|1967
+Ain't No Mountain High Enough|Marvin Gaye|1967
+Brown Eyed Girl|Van Morrison|1967
+White Rabbit|Jefferson Airplane|1967
+(Sittin' On) The Dock of the Bay|Otis Redding|1968
+Here Comes the Sun|The Beatles|1969
+Space Oddity|David Bowie|1969
+Proud Mary|Creedence Clearwater Revival|1969
+Bad Moon Rising|Creedence Clearwater Revival|1969
+Come Together|The Beatles|1969
+A Little Less Conversation|Elvis Presley|1968
+Surfin' U.S.A.|The Beach Boys|1963
+What Christmas Means To Me|Stevie Wonder|1967
+Think|Aretha Franklin|1968
+Silver Bells|The Supremes|1965
+The Sound Of Silence|Simon & Garfunkel|1968
+Green River|Creedence Clearwater Revival|1969
+The Midnight Special|Creedence Clearwater Revival|1969
+Summer Wine|Nancy Sinatra|1966
+In Dreams|Roy Orbison|1963
+Dream A Little Dream Of Me|The Mamas & The Papas|1968
+My Girl|The Mamas & The Papas|1967
+Monday, Monday|The Mamas & The Papas|1966
+Dedicated To The One I Love|The Mamas & The Papas|1967
+Son Of A Preacher Man|Dusty Springfield|1968
+I Only Want To Be With You|Dusty Springfield|1963
+My Girl|Otis Redding|1965
+These Arms of Mine|Otis Redding|1962
+I Want to Take You Higher|Sly & The Family Stone|1969
+Merry Christmas Baby|Otis Redding|1968
+Dance to the Music|Sly & The Family Stone|1967
+(I Can't Get No) Satisfaction|The Rolling Stones|1965
+Paint It Black|The Rolling Stones|1966
+You Really Got Me|The Kinks|1964
+Like a Rolling Stone|Bob Dylan|1965
+Mrs. Robinson|Simon & Garfunkel|1968
+Purple Haze|Jimi Hendrix|1967
+Born to Be Wild|Steppenwolf|1968
+The Letter|The Box Tops|1967
+Piece of My Heart|Big Brother & The Holding Company|1968`],
+  s70: ['Lata 70.', `
 Let It Be|The Beatles|1970
 Bridge over Troubled Water|Simon & Garfunkel|1970
 Imagine|John Lennon|1971
@@ -873,26 +931,6 @@ September|Earth, Wind & Fire|1978
 Rasputin|Boney M.|1978
 Hot Stuff|Donna Summer|1979
 Don't Stop 'Til You Get Enough|Michael Jackson|1979
-Can't Help Falling in Love|Elvis Presley|1961
-Be My Baby|The Ronettes|1963
-Oh, Pretty Woman|Roy Orbison|1964
-You've Lost That Lovin' Feelin'|The Righteous Brothers|1964
-Help!|The Beatles|1965
-My Generation|The Who|1965
-California Dreamin'|The Mamas & The Papas|1965
-Unchained Melody|The Righteous Brothers|1965
-These Boots Are Made for Walkin'|Nancy Sinatra|1966
-Strangers in the Night|Frank Sinatra|1966
-Wild Thing|The Troggs|1966
-Light My Fire|The Doors|1967
-Ain't No Mountain High Enough|Marvin Gaye|1967
-Brown Eyed Girl|Van Morrison|1967
-White Rabbit|Jefferson Airplane|1967
-(Sittin' On) The Dock of the Bay|Otis Redding|1968
-Here Comes the Sun|The Beatles|1969
-Space Oddity|David Bowie|1969
-Proud Mary|Creedence Clearwater Revival|1969
-Bad Moon Rising|Creedence Clearwater Revival|1969
 Lola|The Kinks|1970
 Your Song|Elton John|1970
 What's Going On|Marvin Gaye|1971
@@ -922,10 +960,7 @@ Ring My Bell|Anita Ward|1979
 Video Killed the Radio Star|The Buggles|1979
 Gimme! Gimme! Gimme! (A Man After Midnight)|ABBA|1979
 Chiquitita|ABBA|1979
-Come Together|The Beatles|1969
-A Little Less Conversation|Elvis Presley|1968
 Always On My Mind|Elvis Presley|1973
-Surfin' U.S.A.|The Beach Boys|1963
 More Than A Woman (From "Saturday Night Fever" Soundtrack)|Bee Gees|1977
 Too Much Heaven|Bee Gees|1978
 Tragedy|Bee Gees|1979
@@ -933,15 +968,9 @@ Goodbye Yellow Brick Road|Elton John|1973
 Sorry Seems To Be The Hardest Word|Elton John|1976
 Starman|David Bowie|1972
 Flyin' High (In The Friendly Sky)|Marvin Gaye|1971
-What Christmas Means To Me|Stevie Wonder|1967
-Think|Aretha Franklin|1968
-Silver Bells|The Supremes|1965
-The Sound Of Silence|Simon & Garfunkel|1968
 El Condor Pasa (If I Could)|Simon & Garfunkel|1970
 Why Don't You Write Me|Simon & Garfunkel|1970
 Travelin' Band|Creedence Clearwater Revival|1970
-Green River|Creedence Clearwater Revival|1969
-The Midnight Special|Creedence Clearwater Revival|1969
 Long As I Can See The Light|Creedence Clearwater Revival|1970
 Supersonic Rocket Ship|The Kinks|1972
 Bad Girls|Donna Summer|1979
@@ -963,20 +992,8 @@ Vienna|Billy Joel|1977
 You Turned My Whole World Around|Barry White|1977
 L.A. Woman|The Doors|1971
 (L'été Indien) Indian Summer|Nancy Sinatra|1976
-Summer Wine|Nancy Sinatra|1966
-In Dreams|Roy Orbison|1963
-Dream A Little Dream Of Me|The Mamas & The Papas|1968
-My Girl|The Mamas & The Papas|1967
-Monday, Monday|The Mamas & The Papas|1966
-Dedicated To The One I Love|The Mamas & The Papas|1967
-Son Of A Preacher Man|Dusty Springfield|1968
-I Only Want To Be With You|Dusty Springfield|1963
-My Girl|Otis Redding|1965
-These Arms of Mine|Otis Redding|1962
-I Want to Take You Higher|Sly & The Family Stone|1969
 Read Between the Lines|The Temptations|1977
 Please Come Home for Christmas|Eagles|1978
-Merry Christmas Baby|Otis Redding|1968
 I Feel Good (I Got You)|James Brown|1975
 Love Hangover|Diana Ross|1976
 Please Be There|Gloria Gaynor|1978
@@ -986,7 +1003,6 @@ September Morn|Neil Diamond|1979
 Vincent|Don McLean|1971
 Castles In The Air|Don McLean|1970
 If You Want Me to Stay|Sly & The Family Stone|1973
-Dance to the Music|Sly & The Family Stone|1967
 Can the Can|Suzi Quatro|1973
 Co-Co|Sweet|1971
 Planet Queen|T. Rex|1971
@@ -997,7 +1013,27 @@ Things Goin' On|Lynyrd Skynyrd|1973
 Wasted Time|Eagles|1976
 Summer Madness|Kool & The Gang|1974
 Jungle Boogie|Kool & The Gang|1973
-The Air That I Breathe|The Hollies|1974`],
+The Air That I Breathe|The Hollies|1974
+Hotel California|Eagles|1976
+Another Brick in the Wall, Pt. 2|Pink Floyd|1979
+Sweet Home Alabama|Lynyrd Skynyrd|1974
+Highway to Hell|AC/DC|1979
+London Calling|The Clash|1979
+Roxanne|The Police|1978
+Parostatek|Krzysztof Krawczyk|1976
+Tyle słońca w całym mieście|Anna Jantar|1974
+We Will Rock You|Queen|1977
+Born to Run|Bruce Springsteen|1975
+Sir Duke|Stevie Wonder|1976
+ABC|The Jackson 5|1970
+That's the Way (I Like It)|KC and the Sunshine Band|1975
+The Logical Song|Supertramp|1979
+You Sexy Thing|Hot Chocolate|1975
+Living Next Door to Alice|Smokie|1976
+Yes Sir, I Can Boogie|Baccara|1977
+Wuthering Heights|Kate Bush|1978
+Funkytown|Lipps Inc.|1979
+December, 1963 (Oh, What a Night)|The Four Seasons|1975`],
   s80: ['Lata 80.', `
 Another One Bites the Dust|Queen|1980
 Call Me|Blondie|1980
@@ -2027,6 +2063,69 @@ Interstate Love Song|Stone Temple Pilots|1994
 This Is War|Thirty Seconds to Mars|2009
 Hail to the Victor|Thirty Seconds to Mars|2018
 Days Are Forgotten|Kasabian|2011`],
+  rockpl: ['Polski rock', `
+Chcemy być sobą|Perfect|1981
+Mniej niż zero|Lady Pank|1983
+Kryzysowa narzeczona|Lady Pank|1983
+Zawsze tam gdzie Ty|Lady Pank|1990
+Mamona|Republika|1998
+King|T.Love|1997
+Warszawa|T.Love|1991
+Takie tango|Budka Suflera|1997
+Bal wszystkich świętych|Budka Suflera|2000
+Whisky|Dżem|1985
+Czerwony Jak Cegła|Dżem|1985
+Kocham Cię, Kochanie Moje|Maanam|1991
+Długość dźwięku samotności|Myslovitz|1999
+Scenariusz dla moich sąsiadów|Myslovitz|1997
+Teksański|Hey|1993
+Na zawsze i na wieczność|Wilki|2006
+Kiler|Elektryczne Gitary|1997
+Przeżyj to sam|Lombard|1983
+Dziwny jest ten świat|Czesław Niemen|1967
+Wszystko mi mówi, że mnie ktoś pokochał|Skaldowie|1968
+Vademecum skauta|Lady Pank|1983
+Fabryka małp|Lady Pank|1983
+Kombinat|Republika|1983
+Arahja|Kult|1988
+Gdy nie ma dzieci|Kult|1998
+Baranek|Kult|1993
+Wódka|Kult|1987
+Chłopaki nie płaczą|T.Love|1997
+Cień wielkiej góry|Budka Suflera|1975
+Sen o Victorii|Dżem|1991
+Boskie Buenos|Maanam|1980
+Krakowski spleen|Maanam|1983
+Peggy Brown|Myslovitz|1996
+Mimo wszystko|Hey|2005
+Son of the Blue Sky|Wilki|1992
+Eli lama sabachtani|Wilki|1992
+Urke|Wilki|2002
+Hydropiekłowstąpienie|Lao Che|2008
+Wojenka|Lao Che|2015
+Spadam|Coma|2004
+Los, cebula i krokodyle łzy|Coma|2011
+Zanim pójdę|Happysad|2004
+Taką wodą być|Happysad|2009
+Piła tango|Strachy na Lachy|2005
+Berlin Zachodni|Big Cyc|1990
+Makumba|Big Cyc|1996
+Co ty tutaj robisz|Elektryczne Gitary|1997
+Jestem z miasta|Elektryczne Gitary|1992
+Nadzieja|IRA|1991
+Mój dom|IRA|1991
+Twój ból jest lepszy niż mój|Kazik|2020
+12 groszy|Kazik|1997
+Szklana pogoda|Lombard|2016
+Gdybyś kochał, hej!|Breakout|1969
+Wieża radości, wieża samotności|Sztywny Pal Azji|1987
+Kocham cię jak Irlandię|Kobranocka|1990
+Kate Moss|Organek|2014
+Autystyczny|Luxtorpeda|2011
+Andżeju|Nocny Kochanek|2015
+Ezoteryczny Poznań|Pidżama Porno|1997
+Zostań|Happysad|2024
+Kiedy byłem małym chłopcem|Breakout|1971`],
   rapus: ['Rap i trap USA', `
 Rapper's Delight|The Sugarhill Gang|1979
 The Message|Grandmaster Flash and The Furious Five|1982
@@ -2996,6 +3095,7 @@ Baby Shark|Pinkfong|2017
 Stranger Things|Kyle Dixon & Michael Stein|2016
 Strangers Like Me|Phil Collins|1999
 Two Worlds|Phil Collins|1999`]
+
 };
 const DECKS = Object.fromEntries(Object.entries(DECK_SRC).map(([id, [name, src]]) => [id, {
   name,
@@ -3113,7 +3213,7 @@ try { if (localStorage.getItem('pmm_mode') === 'tokens') S.mode = 'tokens'; } ca
 const SFX = { ctx: null, on: true };
 try { SFX.on = localStorage.getItem('pmm_sound') !== '0'; } catch {}
 // Kontekst audio tworzony przy pierwszym kliknięciu — poza gestem przeglądarka uruchamia go wyciszony.
-function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); loadSamples(); } catch {} }
+function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); loadSamples(); if (typeof menuMusic === 'function') menuMusic(); } catch {} }
 // Pierwsze dotknięcie strony tworzy kontekst audio, więc nagrania zdążą się wczytać, zanim padnie „Zaczynamy”.
 addEventListener('pointerdown', () => unlockAudio(), { once: true, capture: true });
 // ---------- efekty dźwiękowe: syntezowane w przeglądarce (Web Audio), bez plików ----------
@@ -3291,6 +3391,50 @@ const sfx = {
 for (const k of Object.keys(SAMPLE_FILES)) { const synth = sfx[k] || (() => {}); sfx[k] = (...a) => { if (SFX.on && !sample(k)) synth(...a); }; }
 for (const [k, pat] of Object.entries(HAPTIC)) { const f = sfx[k]; sfx[k] = (...a) => { buzz(pat); return f(...a); }; }
 
+// ---------- muzyka w menu (ElevenLabs Music) ----------
+// Gra tylko na ekranie startowym, zapętlona i cicha; w grze milknie, bo wtedy liczą się fragmenty piosenek.
+// Odtwarzana przez Web Audio (bufor z pętlą), bo zwykły <audio loop> z MP3 robi słyszalną przerwę na styku,
+// a na iPhonie nie pozwala zmieniać głośności.
+const MUSIC = { on: true, buf: null, loading: false, src: null, gain: null, want: false, t0: 0, pos: 0 };
+try { MUSIC.on = localStorage.getItem('pmm_music') !== '0'; } catch {}
+function menuMusic() {
+  const want = MUSIC.on && !$('setup').classList.contains('hidden') && document.visibilityState === 'visible';
+  MUSIC.want = want;
+  const c = SFX.ctx;
+  if (!c) return; // kontekst audio powstaje przy pierwszym dotknięciu strony — wtedy menuMusic woła się jeszcze raz
+  if (want && !MUSIC.buf) {
+    if (!MUSIC.loading) {
+      MUSIC.loading = true;
+      fetch('dzwieki/menu.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))
+        .then(b => new Promise((res, rej) => c.decodeAudioData(b, res, rej)))
+        .then(buf => { MUSIC.buf = buf; menuMusic(); })
+        .catch(() => { MUSIC.loading = false; });
+    }
+    return;
+  }
+  if (!MUSIC.buf) return;
+  if (!MUSIC.gain) { MUSIC.gain = c.createGain(); MUSIC.gain.gain.value = 0; MUSIC.gain.connect(c.destination); }
+  const g = MUSIC.gain.gain, t = c.currentTime;
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+  if (want) {
+    if (c.state === 'suspended') c.resume().catch(() => {});
+    if (!MUSIC.src) {
+      const src = MUSIC.src = c.createBufferSource();
+      src.buffer = MUSIC.buf; src.loop = true; src.connect(MUSIC.gain);
+      src.start(t, MUSIC.pos % MUSIC.buf.duration); // wraca tam, gdzie skończyła
+      MUSIC.t0 = t - MUSIC.pos;
+    }
+    g.linearRampToValueAtTime(.3, t + 1.5);
+  } else if (MUSIC.src) {
+    g.linearRampToValueAtTime(0, t + .6);
+    const src = MUSIC.src; MUSIC.src = null;
+    MUSIC.pos = (t - MUSIC.t0) % MUSIC.buf.duration;
+    try { src.stop(t + .65); } catch {}
+  }
+}
+function renderMusicBtn() { $('musicBtn').setAttribute('aria-pressed', String(MUSIC.on)); $('musicBtn').textContent = MUSIC.on ? '♪ Muzyka' : '♪ Muzyka wył.'; }
+document.addEventListener('visibilitychange', () => menuMusic());
+
 // ---------- narzędzia ----------
 // Tasowanie Fishera–Yatesa na kryptograficznym generatorze liczb losowych.
 const randInt = n => { const b = new Uint32Array(1); const lim = Math.floor(0x100000000 / n) * n; let x; do { crypto.getRandomValues(b); x = b[0]; } while (x >= lim); return x % n; };
@@ -3301,7 +3445,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const plural = (n, one, few, many) => n + ' ' + (n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? few : many);
 const utwory = n => plural(n, 'utwór', 'utwory', 'utworów');
 const karty = n => plural(n, 'karta', 'karty', 'kart');
-function show(view) { ['setup', 'loadingView', 'game', 'endView'].forEach(v => $(v).classList.toggle('hidden', v !== view)); document.body.classList.toggle('ingame', view === 'game'); document.body.classList.toggle('onsetup', view === 'setup'); if (TUT) coach(); }
+function show(view) { ['setup', 'loadingView', 'game', 'endView'].forEach(v => $(v).classList.toggle('hidden', v !== view)); document.body.classList.toggle('ingame', view === 'game'); document.body.classList.toggle('onsetup', view === 'setup'); if (TUT) coach(); if (typeof menuMusic === 'function') menuMusic(); }
 
 // JSONP tylko dla Deezera — jego API nie obsługuje CORS.
 function jsonp(url) {
@@ -4132,6 +4276,8 @@ $('quitBtn').addEventListener('click', () => endGame('Gra przerwana.'));
 $('againBtn').addEventListener('click', () => { S.prefetch = null; updateDeckInfo(); renderResume(); show('setup'); });
 $('resumeBtn').addEventListener('click', resumeGame);
 $('resumeDrop').addEventListener('click', dropSave);
+$('musicBtn').addEventListener('click', () => { MUSIC.on = !MUSIC.on; try { localStorage.setItem('pmm_music', MUSIC.on ? '1' : '0'); } catch {} renderMusicBtn(); unlockAudio(); menuMusic(); });
+renderMusicBtn();
 renderResume();
 
 // Instalacja jako aplikacja (PWA)

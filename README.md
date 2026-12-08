@@ -30,15 +30,17 @@ Zaznacz „Gramy w drużynach” i wpisz np. `Czerwoni: Ania, Bartek`. W każdej
 
 | Talia | Utworów |
 |---|---|
-| Mix: wszystkie talie razem | 2293 |
+| Mix: wszystkie talie razem | 2347 |
 | Polskie hity | 218 |
-| Złote lata 60. i 70. | 158 |
+| Lata 60. | 62 |
+| Lata 70. | 125 |
 | Lata 80. | 184 |
 | Lata 90. | 193 |
 | Lata 2000. | 199 |
 | Lata 2010. | 197 |
 | Lata 2020. | 362 |
 | Rock | 251 |
+| Polski rock | 62 |
 | Rap i trap USA | 172 |
 | Rap i trap PL | 208 |
 | Disco polo | 92 |
@@ -78,4 +80,4 @@ To jedna strona bez serwera i bez instalacji:
 
 - Fragmenty utworów to 30-sekundowe podglądy udostępniane publicznie przez iTunes i Deezer — gra niczego nie przechowuje.
 - Grafiki wygenerowano w Google Gemini.
-- Efekty dźwiękowe wygenerowano w ElevenLabs (Sound Effects).
+- Efekty dźwiękowe i muzykę w menu wygenerowano w ElevenLabs (Sound Effects, Music).
