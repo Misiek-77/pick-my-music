@@ -299,6 +299,31 @@
   .music-btn[aria-pressed="false"] { color: var(--muted); }
 
   /* Samouczek pierwszej tury: dymek przy elemencie, który trzeba teraz użyć */
+  /* Intro talii: okładka, nazwa i dżingiel na starcie gry */
+  .deck-intro { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; cursor: pointer;
+    background: radial-gradient(60% 50% at 50% 45%, rgba(139,108,255,.28), transparent 70%), rgba(7,8,15,.78);
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); animation: introBg 2.9s ease forwards; }
+  .deck-intro .in { text-align: center; }
+  .intro-covers { position: relative; width: min(56vw, 230px); aspect-ratio: 1; margin: 0 auto 26px; animation: introCover 2.9s cubic-bezier(.2,.9,.25,1.15) forwards; }
+  .intro-covers::before { content: ""; position: absolute; inset: -18%; border-radius: 50%; background: var(--grad); filter: blur(40px); opacity: .55; animation: introGlow 2.9s ease forwards; }
+  .intro-covers img, .intro-covers .ai { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 28px;
+    box-shadow: 0 30px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.12) inset; }
+  .intro-covers .ai { display: grid; place-items: center; font-size: 84px; color: var(--accent-2); background: rgba(255,255,255,.06); }
+  .intro-covers.n2 img:nth-child(1), .intro-covers.n3 img:nth-child(1) { transform: translateX(-22%) rotate(-9deg) scale(.9); }
+  .intro-covers.n2 img:nth-child(2) { transform: translateX(22%) rotate(7deg); }
+  .intro-covers.n3 img:nth-child(2) { transform: translateX(22%) rotate(9deg) scale(.9); }
+  .intro-kicker { font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: var(--muted); animation: introText 2.9s ease forwards; }
+  .intro-name { font: 700 clamp(30px, 7vw, 46px)/1.1 var(--display); letter-spacing: -1px; margin: 8px 0 6px; max-width: 16ch;
+    background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; animation: introText 2.9s ease .08s both; }
+  .intro-sub { color: var(--muted); font-size: 14px; animation: introText 2.9s ease .16s both; }
+  @keyframes introBg { 0% { opacity: 0; } 8% { opacity: 1; } 84% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes introCover { 0% { transform: scale(.5) rotate(-8deg); opacity: 0; filter: blur(10px); } 30% { transform: scale(1.05) rotate(1deg); opacity: 1; filter: none; }
+    42% { transform: scale(1); } 84% { transform: scale(1.02); } 100% { transform: scale(1.12); opacity: 0; } }
+  @keyframes introGlow { 0%, 20% { opacity: 0; transform: scale(.6); } 40% { opacity: .7; transform: scale(1.05); } 100% { opacity: .35; transform: scale(1.2); } }
+  @keyframes introText { 0%, 26% { opacity: 0; transform: translateY(16px); } 44% { opacity: 1; transform: none; } 84% { opacity: 1; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .deck-intro, .intro-covers, .intro-covers::before, .intro-kicker, .intro-name, .intro-sub { animation-duration: 1.6s; animation-name: introBg; }
+  }
   .coach { position: fixed; z-index: 40; width: min(300px, calc(100vw - 24px)); padding: 14px 16px 10px; border-radius: 16px;
     background: rgba(24,26,44,.92); border: 1px solid rgba(25,211,192,.55); color: var(--text); font-size: 14px; line-height: 1.45;
     -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 18px 50px rgba(0,0,0,.5), 0 0 0 4px rgba(25,211,192,.08);
@@ -3902,6 +3927,7 @@ async function startGame() {
     S.target = soloOn() ? SOLO_TARGET : parseInt($('target').value, 10);
     S.turn = -1;
     show('game');
+    deckIntro(['gemini'], $('theme').value.trim() || 'Własny motyw');
     return nextTurn();
   }
   S.target = soloOn() ? SOLO_TARGET : parseInt($('target').value, 10);
@@ -3916,6 +3942,7 @@ async function startGame() {
   S.turn = -1;
   S.notice = built.reset ? 'W wybranych taliach skończyły się nowe utwory, więc zaczynamy je od nowa.' : '';
   show('game');
+  deckIntro(S.decks);
   nextTurn();
 }
 
@@ -4205,6 +4232,56 @@ function endSolo(reason) {
   if (rec && n > 0) sfx.win();
 }
 
+// ---------- intro talii ----------
+// Na start gry: okładka talii (do 3 przy kilku taliach), nazwa i krótki dżingiel w klimacie talii.
+// Kliknięcie zamyka intro od razu. Dżingle: dzwieki/intro/<id talii>.mp3, kilka talii naraz → mix.
+const JINGLES = {};
+const jingleId = ids => ids.length === 1 && DECKS[ids[0]] ? ids[0] : 'mix';
+function loadJingle(id) {
+  if (JINGLES[id] || !SFX.ctx) return JINGLES[id];
+  const c = SFX.ctx;
+  return JINGLES[id] = fetch(`dzwieki/intro/${id}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))
+    .then(b => new Promise((res, rej) => c.decodeAudioData(b, res, rej)))
+    .then(buf => {
+      // Wyrównanie głośności: szczyt każdego dżingla do ok. 0,7.
+      let peak = 0;
+      for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < d.length; i += 4) peak = Math.max(peak, Math.abs(d[i])); }
+      return { buf, gain: peak ? Math.min(2.5, .7 / peak) : 1 };
+    }).catch(() => { delete JINGLES[id]; return null; });
+}
+function playJingle(id) {
+  if (!SFX.on || !SFX.ctx) return;
+  const t0 = performance.now(), p = loadJingle(id);
+  if (!p) return;
+  p.then(j => {
+    if (!j || performance.now() - t0 > 900) return; // za późno — nie zagłuszaj gry
+    const b = audioBus(), c = b.c, src = c.createBufferSource(), g = c.createGain();
+    src.buffer = j.buf; g.gain.value = j.gain; src.connect(g); g.connect(b.raw);
+    src.start(c.currentTime + .02);
+  });
+}
+function deckIntro(ids, label) {
+  const old = $('deckIntro'); if (old) old.remove();
+  const gem = ids[0] === 'gemini';
+  const real = gem ? [] : ids.filter(id => DECKS[id]).slice(0, 3);
+  const covers = gem ? '<span class="ai" aria-hidden="true">✦</span>'
+    : real.map(id => `<img src="grafiki/talia-${id}.jpg?v=2" alt="">`).join('');
+  const name = gem ? label : ids.length === 1 ? DECKS[ids[0]].name : plural(ids.length, 'talia', 'talie', 'talii');
+  const songs = gem ? 0 : selectedSongs(ids).length;
+  const sub = [{ classic: 'Tryb klasyczny', tokens: 'Tryb z żetonami', solo: 'Solo: seria' }[S.mode], songs ? utwory(songs) : 'motyw od Gemini'].join(' · ');
+  const el = document.createElement('div');
+  el.id = 'deckIntro'; el.className = 'deck-intro'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+  el.innerHTML = `<div class="in"><div class="intro-covers n${Math.max(1, real.length)}">${covers}</div>
+    <div class="intro-kicker">Gramy</div><div class="intro-name">${esc(name)}</div><div class="intro-sub">${esc(sub)}</div></div>`;
+  const close = () => { if (el.isConnected) el.remove(); if (typeof coach === 'function') coach(); };
+  el.addEventListener('animationend', e => { if (e.target === el) close(); });
+  el.addEventListener('click', close);
+  setTimeout(close, 3400); // zapas, gdyby animacje były wyłączone
+  document.body.appendChild(el);
+  playJingle(gem ? 'mix' : jingleId(ids));
+  buzz([20, 60, 20]);
+}
+
 // ---------- samouczek pierwszej tury ----------
 // Trzy dymki przy pierwszej grze: płyta → miejsce na osi → Zatwierdź. Potem już się nie pokazuje.
 var TUT = { on: false, heard: false, seen3: false }; // var: show() może wołać coach() wcześniej
@@ -4414,7 +4491,7 @@ $('copyReports').addEventListener('click', async () => {
 });
 $('clearReports').addEventListener('click', () => { saveReports([]); renderReports(); updateDeckInfo(); });
 
-$('startBtn').addEventListener('click', () => { unlockAudio(); sfx.start(); startGame(); });
+$('startBtn').addEventListener('click', () => { unlockAudio(); if (isGemini()) sfx.start(); else loadJingle(jingleId(selDecks)); startGame(); });
 $('cancelGenBtn').addEventListener('click', () => { S.cancelled = true; S.gameId = (S.gameId || 0) + 1; if (S.cancelGen) S.cancelGen(); if (S.onCancel) S.onCancel(null); });
 $('playBtn').addEventListener('click', togglePlay);
 $('confirmBtn').addEventListener('click', confirmPlacement);

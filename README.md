@@ -65,6 +65,7 @@ Opcjonalnie można wygenerować własną talię na dowolny motyw przez Gemini (w
 - Nowoczesny ciemny wygląd z płynącym tłem; zwycięzca pojawia się na karcie, a pod nią ranking wszystkich graczy.
 - Odsłonięcie: karta obraca się i pokazuje okładkę oraz rok; linki do całego utworu w Spotify i na YouTube.
 - Przerwana gra (odświeżenie, zamknięta karta) czeka na ekranie startowym — „Wróć do gry”.
+- Intro na start gry: okładka i nazwa talii oraz krótki dżingiel w klimacie talii (kliknięcie pomija).
 - Samouczek pierwszej tury, wibracje na Androidzie, nagrane efekty dźwiękowe (z syntezą w przeglądarce jako zapasem).
 - Czas na turę (30, 60 albo 90 s) i tryb łatwy: wystarczy trafić dekadę, a rozmyta okładka podpowiada.
 - W trybie z żetonami dodatkowy żeton za rok co do joty.
@@ -86,4 +87,4 @@ To jedna strona bez serwera i bez instalacji:
 
 - Fragmenty utworów to 30-sekundowe podglądy udostępniane publicznie przez iTunes i Deezer — gra niczego nie przechowuje.
 - Grafiki wygenerowano w Google Gemini.
-- Efekty dźwiękowe i muzykę w menu wygenerowano w ElevenLabs (Sound Effects, Music).
+- Efekty dźwiękowe, dżingle talii i muzykę w menu wygenerowano w ElevenLabs (Sound Effects, Music).
