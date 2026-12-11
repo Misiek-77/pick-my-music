@@ -195,6 +195,9 @@
   .mode b { display: block; font-size: 15px; font-weight: 600; }
   .mode small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.4; margin-top: 3px; }
   .mode[aria-checked="true"] { border-color: var(--accent-2); background: rgba(25,211,192,.1); }
+  .vol-row { display: grid; grid-template-columns: 9.5em 1fr 3.2em; align-items: center; gap: 12px; margin: 10px 0; font-size: 14px; }
+  .vol-row input[type=range] { width: 100%; accent-color: var(--accent); }
+  .vol-row output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
   .switch { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; font-size: 14px; color: var(--text); cursor: pointer; }
   .switch input { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; margin: 0; padding: 0; flex: none; border-radius: 6px;
     border: 1.5px solid var(--line-2); background: rgba(255,255,255,.05) center / 14px no-repeat; cursor: pointer; }
@@ -539,6 +542,14 @@ Bartek</textarea>
       <div class="actions" style="margin-top:16px">
         <button id="startBtn">Zaczynamy</button>
       </div>
+      <details id="volBox">
+        <summary>Głośność</summary>
+        <div class="vol-row"><label for="vol-song">Fragmenty utworów</label><input type="range" id="vol-song" data-k="song" min="0" max="100" step="5"><output for="vol-song"></output></div>
+        <div class="vol-row"><label for="vol-voice">Lektor</label><input type="range" id="vol-voice" data-k="voice" min="0" max="100" step="5"><output for="vol-voice"></output></div>
+        <div class="vol-row"><label for="vol-sfx">Efekty i dżingle</label><input type="range" id="vol-sfx" data-k="sfx" min="0" max="100" step="5"><output for="vol-sfx"></output></div>
+        <div class="vol-row"><label for="vol-menu">Muzyka w menu</label><input type="range" id="vol-menu" data-k="menu" min="0" max="100" step="5"><output for="vol-menu"></output></div>
+        <p class="hint">Na iPhonie fragmenty utworów grają zawsze pełną głośnością telefonu: Safari nie pozwala stronom jej zmieniać.</p>
+      </details>
       <details>
         <summary>Zasady</summary>
         <p class="sub">Każdy gracz (albo drużyna) zaczyna z jedną odkrytą kartą. W swojej turze słuchasz fragmentu piosenki i wybierasz miejsce na swojej osi czasu: przed, po albo między kartami, które już masz. Trafisz — karta zostaje u ciebie. Pomylisz się — przepada. Wygrywa ten, kto pierwszy zbierze ustaloną liczbę kart.</p>
@@ -3558,6 +3569,9 @@ function dailyShareText(d) {
 
 // ---------- dźwięki (syntezowane w przeglądarce, bez plików) ----------
 const SFX = { ctx: null, on: true };
+// Głośność poszczególnych dźwięków (0–1), ustawiana suwakami w „Głośność”.
+const VOL = { song: 1, voice: 1, sfx: 1, menu: 1 };
+try { const v = JSON.parse(localStorage.getItem('pmm_vol_v1') || '{}'); for (const k in VOL) if (typeof v[k] === 'number' && v[k] >= 0 && v[k] <= 1) VOL[k] = v[k]; } catch {}
 try { SFX.on = localStorage.getItem('pmm_sound') !== '0'; } catch {}
 // Kontekst audio tworzony przy pierwszym kliknięciu — poza gestem przeglądarka uruchamia go wyciszony.
 function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); loadSamples(); if (!isGemini()) { loadJingle(jingleId(selDecks)); loadVoice(voicePack(selDecks)); } else loadVoice('mix'); if (typeof menuMusic === 'function') menuMusic(); } catch {} }
@@ -3593,8 +3607,12 @@ function audioBus() {
     echoSend.connect(dl); dl.connect(eTone); eTone.connect(fb); fb.connect(dl); eTone.connect(eOut); eOut.connect(comp);
     const raw = c.createGain(); raw.connect(comp);
     dry.connect(comp); dry.connect(send); send.connect(pre); pre.connect(verb); verb.connect(tone); tone.connect(wet); wet.connect(comp);
-    comp.connect(master); master.connect(c.destination);
-    SFX.bus = { dry, echo: echoSend, raw }; SFX.busCtx = c;
+    // Efekty i lektor mają osobne suwaki głośności, więc lektor idzie własnym, takim samym kompresorem.
+    const fxVol = c.createGain(), voice = c.createGain(), vcomp = c.createDynamicsCompressor();
+    vcomp.threshold.value = -16; vcomp.knee.value = 8; vcomp.ratio.value = 5; vcomp.attack.value = .003; vcomp.release.value = .2;
+    fxVol.gain.value = VOL.sfx; voice.gain.value = VOL.voice;
+    comp.connect(fxVol); fxVol.connect(master); voice.connect(vcomp); vcomp.connect(master); master.connect(c.destination);
+    SFX.bus = { dry, echo: echoSend, raw, fxVol, voice }; SFX.busCtx = c;
   }
   return { c, ...SFX.bus };
 }
@@ -3771,7 +3789,7 @@ function menuMusic() {
       src.start(t, MUSIC.pos % MUSIC.buf.duration); // wraca tam, gdzie skończyła
       MUSIC.t0 = t - MUSIC.pos;
     }
-    g.linearRampToValueAtTime(.3, t + 1.5);
+    g.linearRampToValueAtTime(.3 * VOL.menu, t + 1.5);
   } else if (MUSIC.src) {
     g.linearRampToValueAtTime(0, t + .6);
     const src = MUSIC.src; MUSIC.src = null;
@@ -4142,6 +4160,7 @@ async function nextTurn(samePlayer = false) {
   S.current = card; S.phase = 'listen';
   markPlayed(card);
   const audio = S.audio = new Audio(card.url);
+  if (VOL_OK) audio.volume = VOL.song;
   audio.addEventListener('timeupdate', updateRing);
   audio.addEventListener('ended', () => { setSpin(false); });
   // Linki z Deezera wygasają po ok. godzinie — przy błędzie raz pobierz świeży link, zanim poprosisz o pominięcie.
@@ -4551,7 +4570,7 @@ function say(kind, delay = 0, pack = curPack()) {
   const v = pickLine(kind, pack);
   if (!v) return;
   const b = audioBus(), c = b.c, src = c.createBufferSource(), g = c.createGain();
-  src.buffer = v.buf; g.gain.value = v.gain; src.connect(g); g.connect(b.raw);
+  src.buffer = v.buf; g.gain.value = v.gain; src.connect(g); g.connect(b.voice);
   // Kolejka: nowa kwestia nie wchodzi na poprzednią, tylko czeka, aż ta się skończy.
   const now = c.currentTime, at = Math.max(now + delay / 1000 + .02, (VOICE.until || 0) + .15), end = at + v.dur;
   src.start(at, v.off, v.dur);
@@ -4573,7 +4592,7 @@ function duckSong(userStarted) {
   const a = S.audio;
   if (!a) return;
   const on = voiceSpeaking();
-  if (VOL_OK) { a.volume = on ? .3 : 1; return; }
+  if (VOL_OK) { a.volume = VOL.song * (on ? .3 : 1); return; }
   if (userStarted) return; // gracz sam włączył odtwarzanie — nie przerywamy mu
   if (on && !a.paused) { a.pause(); a.duckPaused = true; }
   else if (!on && a.duckPaused) { a.duckPaused = false; a.play().catch(() => {}); }
@@ -4921,6 +4940,26 @@ setVoice(VOICE.on);
 $('voiceOn').addEventListener('change', e => setVoice(e.target.checked, true));
 $('voiceBtn').addEventListener('click', () => setVoice(!VOICE.on, true));
 $('menuVoiceBtn').addEventListener('click', () => setVoice(!VOICE.on, true));
+// Głośność
+function setVol(k, v) {
+  VOL[k] = v; try { localStorage.setItem('pmm_vol_v1', JSON.stringify(VOL)); } catch {}
+  const b = SFX.bus, c = SFX.ctx;
+  if (k === 'sfx' && b) b.fxVol.gain.setTargetAtTime(v, c.currentTime, .03);
+  if (k === 'voice' && b) b.voice.gain.setTargetAtTime(v, c.currentTime, .03);
+  if (k === 'menu' && MUSIC.gain && MUSIC.src) { const g = MUSIC.gain.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(.3 * v, c.currentTime, .05); }
+  if (k === 'song') duckSong();
+}
+document.querySelectorAll('#volBox input[type=range]').forEach(r => {
+  const k = r.dataset.k, out = r.nextElementSibling, show = () => { out.textContent = r.value + '%'; };
+  r.value = Math.round(VOL[k] * 100); show();
+  r.addEventListener('input', () => { show(); setVol(k, r.value / 100); });
+  // Po puszczeniu suwaka krótka próbka, żeby było słychać nową głośność.
+  r.addEventListener('change', () => {
+    unlockAudio();
+    if (k === 'sfx') sfx.ok();
+    if (k === 'voice' && VOICE.on) { const pack = isGemini() ? 'mix' : voicePack(selDecks); loadVoice(pack).then(() => say('ok', 0, pack)); }
+  });
+});
 $('dailyBtn').addEventListener('click', () => { sfx.tick(); if (S.dailyShown !== dayNo()) return renderDaily(); startDaily(); }); // po północy: najpierw pokaż nowy dzień
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('setup').classList.contains('hidden')) renderDaily(); });
 $('shareBtn').addEventListener('click', async () => {
