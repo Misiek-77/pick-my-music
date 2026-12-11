@@ -292,6 +292,13 @@
   .resume div { flex: 1; min-width: 180px; }
   .resume b { display: block; }
   .resume small { color: var(--muted); }
+  /* Wyzwanie dnia: pasek na ekranie startowym */
+  .daily { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 16px; border-radius: 18px;
+    background: linear-gradient(120deg, rgba(139,108,255,.16), rgba(25,211,192,.08)); border: 1px solid rgba(139,108,255,.45); }
+  .daily div { flex: 1; min-width: 180px; }
+  .daily b { display: block; }
+  .daily small { color: var(--muted); }
+  .daily-grid { letter-spacing: 2px; font-size: 18px; margin-top: 6px; }
 
   /* Muzyka w menu: przełącznik w prawym górnym rogu ekranu startowego */
   #setup { position: relative; }
@@ -437,6 +444,10 @@
       <div><b>Przerwana gra</b><small id="resumeInfo"></small></div>
       <button class="small-btn" id="resumeBtn">Wróć do gry</button>
       <button class="ghost small-btn" id="resumeDrop">Odrzuć</button>
+    </div>
+    <div class="daily" id="dailyBox">
+      <div><b id="dailyTitle">Wyzwanie dnia</b><small id="dailyInfo"></small></div>
+      <button class="small-btn" id="dailyBtn">Graj</button>
     </div>
     <div class="panel">
       <h2>Nowa gra</h2>
@@ -592,7 +603,7 @@ Bartek</textarea>
       <div class="win-meta" id="winnerSub"></div>
     </div>
     <ol class="ranking" id="ranking"></ol>
-    <div class="actions"><button id="againBtn">Zagraj jeszcze raz</button></div>
+    <div class="actions"><button class="hidden" id="shareBtn">Udostępnij wynik</button><button id="againBtn">Zagraj jeszcze raz</button></div>
   </section>
 </div>
 <div id="coach" class="coach hidden" role="status" aria-live="polite">
@@ -3409,6 +3420,27 @@ const soloKey = () => 'pmm_solo_best' + (S.easy ? '_easy' : '');
 function soloBest() { try { return parseInt(localStorage.getItem(soloKey()), 10) || 0; } catch { return 0; } }
 const soloScore = p => Math.max(0, p.cards.length - 1); // pierwsza karta jest na start
 
+// ---------- wyzwanie dnia ----------
+// Codziennie te same utwory dla wszystkich (losowanie z Mixu z ziarnem = numer dnia). 10 rund, pudło nie kończy gry.
+// Postęp zapisuje się po każdej rundzie, więc po odświeżeniu strony gra się dalej, a nie od nowa.
+const DAILY_KEY = 'pmm_daily', DAILY_N = 10;
+const dailyOn = () => !!S.daily;
+function dayNo(d = new Date()) { return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 11, 1)) / 864e5) + 1; }
+function seeded(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function dailySongs(n) {
+  const all = DECKS.mix.songs, r = seeded(n * 7919 + 17), idx = [...all.keys()];
+  for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  return idx.slice(0, 60).map(i => ({ ...all[i] })); // zapas na utwory bez fragmentu w iTunes/Deezerze
+}
+function loadDaily() { try { const d = JSON.parse(localStorage.getItem(DAILY_KEY) || 'null'); if (d && typeof d === 'object') return d; } catch {} return {}; }
+function saveDaily(d) { try { localStorage.setItem(DAILY_KEY, JSON.stringify(d)); } catch {} }
+const dailyGrid = row => row.map(r => r.ok ? '🟩' : '🟥').join('');
+const dailyHits = row => row.filter(r => r.ok).length;
+const dailyStreak = (d, n = dayNo()) => d.lastDone === n || d.lastDone === n - 1 ? d.streak || 0 : 0;
+function dailyShareText(d) {
+  return `Pick My Music · Wyzwanie dnia #${d.day}\n${dailyGrid(d.row)} ${dailyHits(d.row)}/${DAILY_N}\n${location.origin}${location.pathname}`;
+}
+
 // ---------- dźwięki (syntezowane w przeglądarce, bez plików) ----------
 const SFX = { ctx: null, on: true };
 try { SFX.on = localStorage.getItem('pmm_sound') !== '0'; } catch {}
@@ -4102,7 +4134,9 @@ function reveal(how) {
     if (tokensOn() && parseInt(S.yearGuess, 10) === y && p.tokens < TOKENS_MAX) { p.tokens++; yearBonus = true; msg += ` Rok co do joty: +1 żeton!`; }
   }
   if (gets) { c.isNew = gets === p; gets.cards.push(c); }
-  if (!bought) trackTry(p, gets === p, y);
+  if (!bought && !dailyOn()) trackTry(p, gets === p, y);
+  const dailyDone = dailyOn() && dailyRound(c, !!gets);
+  if (dailyOn()) msg += ` <span class="sub">Runda ${S.daily.row.length}/${DAILY_N}</span>`;
   // Przejęta karta: pokaż w wyniku, gdzie trafiła na osi przejmującego.
   const stolenTo = gets && gets !== p ? `<div class="sub">Oś ${esc(gets.name)}: ${sortedCards(gets).map(x => x === c ? `<b style="color:var(--ok)">${x.year}</b>` : x.year).join(' · ')}</div>` : '';
   sfx.flip(); // szelest karty na początku obrotu
@@ -4124,6 +4158,7 @@ function reveal(how) {
     ${bonus}
     <div class="report" id="reportBox"><button class="linkbtn" id="reportBtn">Zły rok?</button></div></div></div>`;
   render();
+  if (dailyDone) { const gid = S.gameId; $('nextBtn').classList.add('hidden'); setTimeout(() => { if (gid === S.gameId) endGame(); }, 2600); return; }
   if (soloOn() && !gets) { const gid = S.gameId; $('nextBtn').classList.add('hidden'); setTimeout(() => { if (gid === S.gameId) endGame(); }, 2600); return; }
   const winner = S.players.find(pl => pl.cards.length >= S.target);
   if (winner) { const gid = S.gameId; setTimeout(() => { if (gid === S.gameId) endGame(); }, 2200); }
@@ -4141,7 +4176,7 @@ function listenLinks(c) {
 const SAVE_KEY = 'pmm_save_v1';
 const cardData = c => ({ title: c.title, artist: c.artist, year: c.year, ...(c.art ? { art: c.art } : {}), ...(c.deck ? { deck: c.deck } : {}) });
 function saveGame() {
-  if (!S.players.length || !['listen', 'challenge', 'steal', 'reveal'].includes(S.phase)) return;
+  if (dailyOn() || !S.players.length || !['listen', 'challenge', 'steal', 'reveal'].includes(S.phase)) return;
   const deck = S.deck.slice(-150).map(cardData); // wierzch talii wystarczy na resztę gry (Mix ma ponad 2000 utworów)
   // Utwór z tej tury, jeszcze nieodsłonięty, wraca na wierzch talii — po powrocie zagra jeszcze raz.
   if (S.phase !== 'reveal' && S.current) deck.push(cardData(S.current));
@@ -4189,6 +4224,8 @@ function endGame(reason) {
   S.phase = 'ended';
   S.gameId = (S.gameId || 0) + 1; S.prefetch = null;
   stopAudio(); stopTimer();
+  $('shareBtn').classList.add('hidden'); $('againBtn').textContent = 'Zagraj jeszcze raz';
+  if (dailyOn()) return endDaily(reason);
   // Ranking: najpierw karty, przy remisie (tryb z żetonami) — żetony.
   $('ranking').classList.toggle('solo', soloOn());
   if (soloOn()) return endSolo(reason);
@@ -4232,6 +4269,66 @@ function endSolo(reason) {
   if (rec && n > 0) sfx.win();
 }
 
+function startDaily() {
+  const n = dayNo(), d = loadDaily();
+  if (d.day === n && d.done) return showDaily(d);
+  unlockAudio(); loadJingle('mix');
+  const cur = d.day === n ? d : { ...d, day: n, row: [], used: [], done: false };
+  S.gameId = (S.gameId || 0) + 1; S.prefetch = null;
+  if (!S.daily) S.prevMode = S.mode;
+  Object.assign(S, { mode: 'classic', teams: false, easy: false, timeLimit: 0, stealer: null, stealSlot: null, fromDecks: true, decks: ['mix'], target: 9999 });
+  const songs = dailySongs(n), used = new Set(cur.used || []);
+  // Pierwszy utwór dnia leży na osi od początku, kolejne idą po kolei (pop bierze z końca).
+  S.deck = songs.slice(1).filter(x => !used.has(songKey(x))).reverse();
+  S.players = [{ name: 'Ty', members: [], mi: -1, tokens: 0, cards: [songs[0], ...cur.row.filter(r => r.ok).map(r => ({ title: r.t, artist: r.a, year: r.y }))] }];
+  S.daily = cur; saveDaily(cur);
+  S.turn = -1;
+  S.notice = cur.row.length ? `Wracasz do wyzwania: runda ${cur.row.length + 1}/${DAILY_N}.` : '';
+  show('game');
+  deckIntro(['daily'], `Wyzwanie dnia #${n}`);
+  nextTurn();
+}
+// Zapis rundy: wywoływany w reveal().
+function dailyRound(c, ok) {
+  const d = S.daily;
+  d.row.push({ t: c.title, a: c.artist, y: c.year, ok });
+  d.used.push(songKey(c));
+  saveDaily(d);
+  return d.row.length >= DAILY_N;
+}
+function endDaily(reason) {
+  const d = S.daily;
+  S.daily = null; S.mode = S.prevMode || 'classic';
+  dropSave();
+  if (d.row.length < DAILY_N) { renderDaily(); show('setup'); return; } // przerwane — można dokończyć później
+  const n = d.day;
+  if (!d.done) { d.streak = d.lastDone === n - 1 ? (d.streak || 0) + 1 : 1; d.lastDone = n; d.done = true; saveDaily(d); }
+  showDaily(d);
+  if (dailyHits(d.row) >= 7) sfx.win();
+}
+function showDaily(d) {
+  const hits = dailyHits(d.row), st = dailyStreak(d);
+  $('ranking').classList.add('solo');
+  $('winLabel').textContent = `Wyzwanie dnia #${d.day}`;
+  $('winnerText').textContent = `${hits}/${DAILY_N}`;
+  $('winnerSub').innerHTML = `<div class="daily-grid">${dailyGrid(d.row)}</div>` + (st > 1 ? `Seria: ${st} dni z rzędu · ` : '') + 'Nowe wyzwanie jutro';
+  $('ranking').innerHTML = d.row.map((r, i) => `<li style="--i:${i}"><span class="pos">${r.y}</span><span class="nm">${r.ok ? '✓' : '✗'} ${esc(r.t)}</span><span class="cnt">${esc(r.a)}</span></li>`).join('');
+  $('shareBtn').classList.remove('hidden'); $('shareBtn').textContent = 'Udostępnij wynik';
+  $('againBtn').textContent = 'Wróć do menu';
+  S.shareText = dailyShareText(d);
+  show('endView');
+}
+function renderDaily() {
+  const n = dayNo(), d = loadDaily(), st = dailyStreak(d, n);
+  $('dailyTitle').textContent = `Wyzwanie dnia #${n}`;
+  let info, btn;
+  if (d.day === n && d.done) { info = `Twój wynik: ${dailyHits(d.row)}/${DAILY_N} ${dailyGrid(d.row)}`; btn = 'Pokaż wynik'; }
+  else if (d.day === n && d.row && d.row.length) { info = `Przerwane po ${d.row.length}/${DAILY_N} rundach.`; btn = 'Dokończ'; }
+  else { info = `${DAILY_N} utworów, takie same dla wszystkich. Wynik wyślesz znajomym.`; btn = 'Graj'; }
+  if (st > 1) info += ` · seria ${st} dni`;
+  $('dailyInfo').textContent = info; $('dailyBtn').textContent = btn;
+}
+
 // ---------- intro talii ----------
 // Na start gry: okładka talii (do 3 przy kilku taliach), nazwa i krótki dżingiel w klimacie talii.
 // Kliknięcie zamyka intro od razu. Dżingle: dzwieki/intro/<id talii>.mp3, kilka talii naraz → mix.
@@ -4262,13 +4359,13 @@ function playJingle(id) {
 }
 function deckIntro(ids, label) {
   const old = $('deckIntro'); if (old) old.remove();
-  const gem = ids[0] === 'gemini';
-  const real = gem ? [] : ids.filter(id => DECKS[id]).slice(0, 3);
+  const gem = ids[0] === 'gemini', daily = ids[0] === 'daily';
+  const real = gem ? [] : daily ? ['mix'] : ids.filter(id => DECKS[id]).slice(0, 3);
   const covers = gem ? '<span class="ai" aria-hidden="true">✦</span>'
     : real.map(id => `<img src="grafiki/talia-${id}.jpg?v=2" alt="">`).join('');
-  const name = gem ? label : ids.length === 1 ? DECKS[ids[0]].name : plural(ids.length, 'talia', 'talie', 'talii');
+  const name = label || (ids.length === 1 ? DECKS[ids[0]].name : plural(ids.length, 'talia', 'talie', 'talii'));
   const songs = gem ? 0 : selectedSongs(ids).length;
-  const sub = [{ classic: 'Tryb klasyczny', tokens: 'Tryb z żetonami', solo: 'Solo: seria' }[S.mode], songs ? utwory(songs) : 'motyw od Gemini'].join(' · ');
+  const sub = daily ? `${DAILY_N} utworów · takie same dla wszystkich` : [{ classic: 'Tryb klasyczny', tokens: 'Tryb z żetonami', solo: 'Solo: seria' }[S.mode], songs ? utwory(songs) : 'motyw od Gemini'].join(' · ');
   const el = document.createElement('div');
   el.id = 'deckIntro'; el.className = 'deck-intro'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
   el.innerHTML = `<div class="in"><div class="intro-covers n${Math.max(1, real.length)}">${covers}</div>
@@ -4278,7 +4375,7 @@ function deckIntro(ids, label) {
   el.addEventListener('click', close);
   setTimeout(close, 3400); // zapas, gdyby animacje były wyłączone
   document.body.appendChild(el);
-  playJingle(gem ? 'mix' : jingleId(ids));
+  playJingle(gem || daily ? 'mix' : jingleId(ids));
   buzz([20, 60, 20]);
 }
 
@@ -4328,9 +4425,10 @@ function render() {
   const p = S.players[S.turn];
   if (!p) return;
   const tok = tokensOn();
-  $('scores').innerHTML = soloOn() ? `<span class="chip active">Seria<b>${soloScore(p)}</b></span><span class="chip">Rekord<b>${soloBest()}</b></span>`
+  $('scores').innerHTML = dailyOn() ? `<span class="chip active">Runda<b>${Math.min(S.daily.row.length + (S.phase === 'reveal' ? 0 : 1), DAILY_N)}/${DAILY_N}</b></span><span class="chip">Trafione<b>${dailyHits(S.daily.row)}</b></span>`
+    : soloOn() ? `<span class="chip active">Seria<b>${soloScore(p)}</b></span><span class="chip">Rekord<b>${soloBest()}</b></span>`
     : S.players.map((pl, i) => `<span class="chip ${i === S.turn ? 'active' : ''}">${esc(pl.name)}<b>${pl.cards.length}/${S.target}</b>${tok ? `<span class="tok" title="Żetony">● ${pl.tokens}</span>` : ''}</span>`).join('');
-  $('who').textContent = (S.teams ? 'Tura drużyny: ' : 'Tura: ') + p.name + (p.members.length ? ' · odpowiada ' + speaker(p) : '');
+  $('who').textContent = dailyOn() ? `Wyzwanie dnia #${S.daily.day}` : (S.teams ? 'Tura drużyny: ' : 'Tura: ') + p.name + (p.members.length ? ' · odpowiada ' + speaker(p) : '');
   const stealer = S.stealer !== null ? S.players[S.stealer] : null;
   const st = {
     loading: 'Szukam kolejnego utworu…',
@@ -4350,10 +4448,10 @@ function render() {
   // Pominięcie: w trybie z żetonami kosztuje żeton — chyba że fragment się nie załadował.
   const skipFree = !tok || S.audioFailed;
   $('skipBtn').textContent = skipFree ? 'Pomiń utwór' : 'Pomiń (1 żeton)';
-  $('skipBtn').classList.toggle('hidden', S.phase !== 'listen');
+  $('skipBtn').classList.toggle('hidden', S.phase !== 'listen' || (dailyOn() && !S.audioFailed)); // w wyzwaniu bez omijania trudnych
   $('skipBtn').disabled = S.phase !== 'listen' || (!skipFree && p.tokens < 1);
   $('nextBtn').classList.toggle('hidden', S.phase !== 'reveal' || won);
-  $('nextBtn').textContent = soloOn() ? 'Dalej' : S.teams ? 'Następna drużyna' : 'Następny gracz';
+  $('nextBtn').textContent = soloOn() || dailyOn() ? 'Dalej' : S.teams ? 'Następna drużyna' : 'Następny gracz';
   if (soloOn() && S.phase === 'reveal' && S.current && !p.cards.includes(S.current)) $('nextBtn').classList.add('hidden');
   // Pasek żetonów: kupno karty (w swojej turze) albo przejęcie (rywale).
   const bar = $('tokenBar');
@@ -4551,12 +4649,20 @@ $('result').addEventListener('click', e => {
 function renderSound() { $('soundBtn').textContent = SFX.on ? '🔊 Dźwięki' : '🔇 Bez dźwięków'; $('soundBtn').setAttribute('aria-pressed', String(SFX.on)); }
 $('soundBtn').addEventListener('click', () => { SFX.on = !SFX.on; try { localStorage.setItem('pmm_sound', SFX.on ? '1' : '0'); } catch {} renderSound(); if (SFX.on) sfx.token(); });
 $('quitBtn').addEventListener('click', () => endGame('Gra przerwana.'));
-$('againBtn').addEventListener('click', () => { S.prefetch = null; updateDeckInfo(); renderResume(); show('setup'); });
+$('againBtn').addEventListener('click', () => { S.prefetch = null; renderModes(); updateDeckInfo(); renderResume(); renderDaily(); show('setup'); });
+$('dailyBtn').addEventListener('click', () => { sfx.tick(); startDaily(); });
+$('shareBtn').addEventListener('click', async () => {
+  const text = S.shareText || '';
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); $('shareBtn').textContent = 'Skopiowano!'; }
+  catch { prompt('Skopiuj wynik:', text); }
+});
 $('resumeBtn').addEventListener('click', resumeGame);
 $('resumeDrop').addEventListener('click', dropSave);
 $('musicBtn').addEventListener('click', () => { MUSIC.on = !MUSIC.on; try { localStorage.setItem('pmm_music', MUSIC.on ? '1' : '0'); } catch {} renderMusicBtn(); unlockAudio(); menuMusic(); });
 renderMusicBtn();
 renderResume();
+renderDaily();
 
 // Instalacja jako aplikacja (PWA)
 let installEvt = null;

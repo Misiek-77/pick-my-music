@@ -26,6 +26,10 @@ Każdy zaczyna z 2 żetonami (najwyżej 5). Podasz na głos tytuł i wykonawcę 
 
 Grasz sam. Układasz kolejne karty na swojej osi, aż się pomylisz — wynik to liczba trafionych kart z rzędu. Gra zapamiętuje rekord (osobno dla trybu łatwego). Działa też z limitem czasu na turę.
 
+### Wyzwanie dnia
+
+Codziennie 10 utworów z Mixu, takich samych dla wszystkich. Pudło nie kończy gry, liczy się wynik na 10. Na koniec wynik w kwadracikach (🟩🟥…) do wysłania znajomym. Raz dziennie, z licznikiem dni z rzędu.
+
 ### Drużyny
 
 Zaznacz „Gramy w drużynach” i wpisz np. `Czerwoni: Ania, Bartek`. W każdej turze drużyny odpowiada kolejna osoba ze składu.
