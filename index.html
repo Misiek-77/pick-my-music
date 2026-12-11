@@ -332,7 +332,8 @@
 
   /* Muzyka w menu: przełącznik w prawym górnym rogu ekranu startowego */
   #setup { position: relative; }
-  .music-btn { position: absolute; top: 0; right: 0; z-index: 2; padding: 7px 14px; font-size: 13px; border-radius: 999px; }
+  .top-btns { position: absolute; top: 0; right: 0; z-index: 2; display: flex; gap: 6px; }
+  .music-btn { padding: 7px 14px; font-size: 13px; border-radius: 999px; }
   .music-btn[aria-pressed="false"] { color: var(--muted); }
 
   /* Samouczek pierwszej tury: dymek przy elemencie, który trzeba teraz użyć */
@@ -464,7 +465,7 @@
 
   <!-- USTAWIENIA -->
   <section id="setup">
-    <button type="button" class="ghost music-btn" id="musicBtn" aria-pressed="true" title="Muzyka w menu">♪ Muzyka</button>
+    <div class="top-btns"><button type="button" class="ghost music-btn" id="menuVoiceBtn" aria-pressed="true" title="Lektor komentujący trafienia i pudła">🎙 Lektor</button><button type="button" class="ghost music-btn" id="musicBtn" aria-pressed="true" title="Muzyka w menu">♪ Muzyka</button></div>
     <div class="brand">
       <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6.2a5.8 5.8 0 0 1 5.8 5.8"/></svg></div>
       <h1 class="brand-title">Pick My <span class="hl">Music</span></h1>
@@ -4910,7 +4911,7 @@ $('againBtn').addEventListener('click', () => { S.prefetch = null; renderModes()
 function setVoice(on, preview) {
   VOICE.on = on; try { localStorage.setItem('pmm_voice', on ? '1' : '0'); } catch {}
   $('voiceOn').checked = on;
-  $('voiceBtn').textContent = on ? '🎙 Lektor' : '🎙 Bez lektora'; $('voiceBtn').setAttribute('aria-pressed', String(on));
+  ['voiceBtn', 'menuVoiceBtn'].forEach(id => { $(id).textContent = on ? '🎙 Lektor' : '🎙 Bez lektora'; $(id).setAttribute('aria-pressed', String(on)); });
   if (!on) return hushVoice();
   unlockAudio();
   const pack = $('game').classList.contains('hidden') ? (isGemini() ? 'mix' : voicePack(selDecks)) : curPack();
@@ -4919,6 +4920,7 @@ function setVoice(on, preview) {
 setVoice(VOICE.on);
 $('voiceOn').addEventListener('change', e => setVoice(e.target.checked, true));
 $('voiceBtn').addEventListener('click', () => setVoice(!VOICE.on, true));
+$('menuVoiceBtn').addEventListener('click', () => setVoice(!VOICE.on, true));
 $('dailyBtn').addEventListener('click', () => { sfx.tick(); if (S.dailyShown !== dayNo()) return renderDaily(); startDaily(); }); // po północy: najpierw pokaż nowy dzień
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('setup').classList.contains('hidden')) renderDaily(); });
 $('shareBtn').addEventListener('click', async () => {
