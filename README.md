@@ -69,7 +69,7 @@ Opcjonalnie można wygenerować własną talię na dowolny motyw przez Gemini (w
 - Nowoczesny ciemny wygląd z płynącym tłem; zwycięzca pojawia się na karcie, a pod nią ranking wszystkich graczy.
 - Odsłonięcie: karta obraca się i pokazuje okładkę oraz rok; linki do całego utworu w Spotify i na YouTube.
 - Przerwana gra (odświeżenie, zamknięta karta) czeka na ekranie startowym — „Wróć do gry”.
-- Lektor: głos prowadzącego komentuje trafienia, pudła, przejęcia i koniec gry (można wyłączyć w opcjach).
+- Lektor: każda talia ma własnego prowadzącego (jeden głos na najwyżej dwie talie), który mówi w klimacie epoki albo gatunku — od gramofonu w latach 60. po „douze points” w Eurowizji. Mix, wyzwanie dnia i kilka talii naraz mają wspólnego lektora. Wyłącza się go w opcjach albo przyciskiem 🎙 w trakcie gry.
 - Intro na start gry: okładka i nazwa talii oraz krótki dżingiel w klimacie talii (kliknięcie pomija).
 - Samouczek pierwszej tury, wibracje na Androidzie, nagrane efekty dźwiękowe (z syntezą w przeglądarce jako zapasem).
 - Czas na turę (30, 60 albo 90 s) i tryb łatwy: wystarczy trafić dekadę, a rozmyta okładka podpowiada.
@@ -92,4 +92,4 @@ To jedna strona bez serwera i bez instalacji:
 
 - Fragmenty utworów to 30-sekundowe podglądy udostępniane publicznie przez iTunes i Deezer — gra niczego nie przechowuje.
 - Grafiki wygenerowano w Google Gemini.
-- Efekty dźwiękowe, dżingle talii, głos lektora i muzykę w menu wygenerowano w ElevenLabs (Sound Effects, Music).
+- Efekty dźwiękowe, dżingle talii, głosy lektorów i muzykę w menu wygenerowano w ElevenLabs (Sound Effects, Text to Speech, Music).

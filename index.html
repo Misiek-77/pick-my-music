@@ -485,7 +485,7 @@ Bartek</textarea>
         </div>
       </div>
       <label class="switch"><input type="checkbox" id="easy"> Tryb łatwy: wystarczy trafić dekadę, a na płycie widać rozmytą okładkę</label>
-      <label class="switch"><input type="checkbox" id="voiceOn" checked> Lektor: głos prowadzącego komentuje trafienia i pudła</label>
+      <label class="switch"><input type="checkbox" id="voiceOn" checked> Lektor: każda talia ma swojego prowadzącego, który komentuje trafienia i pudła</label>
 
       <div id="geminiBox" class="hidden">
         <label for="theme">Motyw talii</label>
@@ -591,7 +591,7 @@ Bartek</textarea>
       <div class="timeline" id="timeline"></div>
     </div>
 
-    <div class="actions"><button class="ghost" id="quitBtn">Zakończ grę</button><button class="ghost icon-btn" id="soundBtn" aria-pressed="true">🔊 Dźwięki</button></div>
+    <div class="actions"><button class="ghost" id="quitBtn">Zakończ grę</button><button class="ghost icon-btn" id="soundBtn" aria-pressed="true">🔊 Dźwięki</button><button class="ghost icon-btn" id="voiceBtn" aria-pressed="true">🎙 Lektor</button></div>
     <p class="keys">Klawiatura i pilot: <kbd>Spacja</kbd> odtwórz · <kbd>←</kbd> <kbd>→</kbd> wybierz miejsce · <kbd>Enter</kbd> zatwierdź / dalej · <kbd>M</kbd> dźwięki</p>
   </section>
 
@@ -3448,7 +3448,7 @@ function dailyShareText(d) {
 const SFX = { ctx: null, on: true };
 try { SFX.on = localStorage.getItem('pmm_sound') !== '0'; } catch {}
 // Kontekst audio tworzony przy pierwszym kliknięciu — poza gestem przeglądarka uruchamia go wyciszony.
-function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); loadSamples(); loadVoice(); if (!isGemini()) loadJingle(jingleId(selDecks)); if (typeof menuMusic === 'function') menuMusic(); } catch {} }
+function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); loadSamples(); if (!isGemini()) { loadJingle(jingleId(selDecks)); loadVoice(voicePack(selDecks)); } else loadVoice('mix'); if (typeof menuMusic === 'function') menuMusic(); } catch {} }
 // Pierwsze dotknięcie strony tworzy kontekst audio, więc nagrania zdążą się wczytać, zanim padnie „Zaczynamy”.
 addEventListener('pointerdown', () => unlockAudio(), { once: true, capture: true });
 // ---------- efekty dźwiękowe: syntezowane w przeglądarce (Web Audio), bez plików ----------
@@ -4208,7 +4208,7 @@ function renderResume() {
 function resumeGame() {
   const d = loadSave();
   if (!d) return renderResume();
-  unlockAudio();
+  unlockAudio(); loadVoice(d.fromDecks !== false ? voicePack(d.decks || []) : 'mix');
   S.gameId = (S.gameId || 0) + 1; S.prefetch = null;
   Object.assign(S, { target: d.target || 10, mode: ['tokens', 'solo'].includes(d.mode) ? d.mode : 'classic', teams: !!d.teams, easy: !!d.easy,
     timeLimit: d.timeLimit || 0, fromDecks: d.fromDecks !== false, decks: d.decks, deck: d.deck, stealer: null, stealSlot: null, notice: '', phase: 'idle' });
@@ -4279,7 +4279,7 @@ function startDaily() {
   const n = dayNo(), d = loadDaily();
   if (d.day === n && !d.done && d.row && d.row.length >= DAILY_N) finishDaily(d); // zamknięte tuż po ostatniej karcie
   if (d.day === n && d.done) return showDaily(d);
-  unlockAudio(); loadJingle('mix');
+  unlockAudio(); loadJingle('mix'); loadVoice('mix');
   const cur = d.day === n ? d : { ...d, day: n, row: [], used: [], done: false };
   S.gameId = (S.gameId || 0) + 1; S.prefetch = null;
   if (!S.daily) S.prevMode = S.mode;
@@ -4351,44 +4351,100 @@ function renderDaily() {
 }
 
 // ---------- lektor ----------
-// Krótkie kwestie prowadzącego (nagrane w ElevenLabs): dzwieki/lektor/<plik>.mp3. Losuje wariant, nie powtarza tego samego dwa razy z rzędu.
-// Gra słychać tylko przy włączonych dźwiękach. Fragment utworu na czas kwestii przycisza się.
-const VOICE = { on: true, bufs: {}, last: {}, loading: false };
+// Mix, wyzwanie dnia, kilka talii naraz i Gemini: wspólny prowadzący, osobne pliki dzwieki/lektor/<plik>.mp3.
+// Pojedyncza talia: własny prowadzący w klimacie epoki, wszystkie kwestie w jednym pliku dzwieki/lektor/<talia>.mp3,
+// a VOICE_CUES mówi, gdzie w nim leży każda kwestia (sekundy od–do, w kolejności VOICE_KEYS).
+// Słychać go tylko przy włączonych dźwiękach. Fragment utworu na czas kwestii przycisza się.
+const VOICE = { on: true, bufs: {}, packs: {}, last: {}, loading: {} };
 try { VOICE.on = localStorage.getItem('pmm_voice') !== '0'; } catch {}
 const VOICE_LINES = { start: ['start'], daily: ['daily'], ok: ['ok1', 'ok2', 'ok3', 'ok4', 'ok5'], bad: ['bad1', 'bad2', 'bad3', 'bad4'],
   steal: ['steal'], exact: ['exact'], timeout: ['timeout'], win: ['win'], record: ['record'], soloEnd: ['soloend'], dailyEnd: ['dailyend'] };
-// Zwraca obietnicę gotowości. Pliki, które się nie wczytały (np. brak sieci), próbuje ponownie przy kolejnym wywołaniu.
-function loadVoice() {
-  if (!VOICE.on || !SFX.ctx) return Promise.resolve();
-  if (VOICE.loading) return VOICE.loading;
-  const c = SFX.ctx;
-  let failed = false;
-  const files = [...new Set(Object.values(VOICE_LINES).flat())].filter(f => !VOICE.bufs[f]);
-  return VOICE.loading = Promise.all(files.map(f => fetch(`dzwieki/lektor/${f}.mp3`)
-    .then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))
+const VOICE_KEYS = ['start', 'ok1', 'ok2', 'ok3', 'ok4', 'bad1', 'bad2', 'bad3', 'bad4', 'steal', 'exact', 'timeout', 'win', 'record', 'soloend'];
+const VOICE_CUES = {
+  pl: [[0, 3.57], [4.47, 6.98], [7.54, 9.41], [9.98, 12.37], [12.8, 14.84], [15.26, 17.4], [17.79, 19.5], [20.12, 22.84], [23.15, 25.21], [25.57, 28.11], [28.33, 31.93], [32.17, 34.65], [34.92, 37.28], [37.4, 40.14], [40.42, 43.07]],
+  s60: [[0, 4.49], [5.55, 8.76], [9.71, 11.58], [12.25, 14.82], [15.37, 18.12], [18.58, 20.52], [21.09, 23.56], [23.97, 26.74], [27.03, 29.5], [29.9, 32.74], [33.01, 36.86], [37.18, 39.62], [39.88, 42.73], [42.91, 45.78], [46.08, 48.77]],
+  s70: [[0, 5.66], [6.57, 7.79], [8.29, 10.12], [10.61, 12.7], [13.25, 15.38], [15.81, 17.33], [18.01, 19.88], [20.3, 21.89], [22.4, 24.68], [25.09, 27.98], [28.4, 31.25], [31.68, 33.85], [34.21, 36.56], [36.78, 39.01], [39.48, 42.77]],
+  s80: [[0, 4.05], [4.49, 6.26], [6.68, 8.63], [9.07, 11.53], [11.95, 13.97], [14.43, 16.48], [16.77, 20.27], [20.68, 22.4], [22.89, 24.88], [25.31, 27.33], [27.64, 30.03], [30.37, 32.96], [33.28, 36.07], [36.27, 39.01], [39.29, 42.32]],
+  s90: [[0, 4.47], [4.82, 6.68], [7.64, 9.05], [9.32, 11.18], [11.4, 13.5], [13.78, 14.7], [15.34, 16.67], [16.96, 19.13], [19.3, 20.87], [21.1, 23.72], [23.75, 26.37], [26.6, 30.77], [30.89, 33], [33.19, 35.22], [35.3, 37.6]],
+  s00: [[0, 4.04], [5.47, 6.28], [7.32, 8.96], [9.88, 11.81], [12.6, 15.45], [16.35, 17.94], [18.75, 19.83], [20.65, 22.45], [23.4, 24.92], [25.83, 28.2], [28.93, 32.05], [32.9, 35.42], [36.18, 39.05], [39.81, 42.21], [43.17, 45.22]],
+  s10: [[0, 4.53], [6.13, 7.12], [8.32, 9.97], [11.11, 13.15], [14.17, 16.15], [17.09, 18.79], [19.71, 21.28], [22.37, 24.42], [25.37, 27.59], [28.46, 30.64], [31.48, 34.14], [35.01, 37.15], [37.93, 39.9], [40.7, 43.5], [44.33, 46.52]],
+  s20: [[0, 4.89], [6.17, 7.31], [8.21, 9.74], [10.24, 12.1], [12.63, 14.18], [14.65, 17.04], [17.45, 18.92], [19.31, 21.5], [21.79, 23.74], [24.13, 26.86], [27.17, 29.88], [30.2, 32.56], [32.91, 35.32], [35.53, 37.88], [38.14, 40.23]],
+  rock: [[0.01, 3.53], [4.76, 6.31], [7.07, 9.19], [9.9, 11.57], [12.16, 14.35], [14.94, 16.92], [17.5, 18.59], [19.14, 20.98], [21.49, 23.8], [24.3, 27.04], [27.56, 30.53], [31.11, 33.65], [34.17, 37.14], [37.6, 39.91], [40.42, 42.94]],
+  rockpl: [[0, 3.43], [4.66, 5.45], [6.28, 8.03], [8.81, 11.42], [12.19, 14.12], [15.02, 17.22], [18.01, 19.74], [20.61, 22.27], [23.06, 24.53], [25.46, 27.96], [28.77, 31.86], [32.77, 35.02], [35.85, 38.49], [39.29, 42.33], [43.23, 45.03]],
+  rapus: [[0, 2.49], [4.31, 5.64], [6.72, 7.61], [8.65, 10], [10.77, 12.26], [13.22, 14.26], [15.12, 16.03], [16.69, 18.57], [19.2, 20.79], [21.39, 22.94], [23.39, 26.12], [26.82, 28.67], [29.14, 31.15], [31.69, 33.6], [34.09, 35.91]],
+  rappl: [[0, 2.82], [4.48, 5.21], [6.28, 7.63], [8.69, 10.13], [10.98, 12.19], [13.08, 14.05], [14.76, 15.88], [16.8, 18.11], [18.87, 20.08], [20.85, 23.23], [23.83, 26.3], [26.87, 28.77], [29.43, 31.34], [31.92, 33.68], [34.44, 36.64]],
+  dpolo: [[0, 3], [3.78, 5.98], [6.57, 8.08], [8.56, 10.95], [11.39, 13.38], [13.89, 15.6], [16.1, 17.82], [18.34, 20.56], [21.06, 22.86], [23.55, 26.43], [26.92, 30.23], [30.72, 32.99], [33.36, 35.49], [35.83, 38.66], [39.05, 41.21]],
+  euro: [[0, 3.1], [3.96, 4.9], [5.43, 7.32], [7.78, 9.82], [10.24, 12.72], [13.15, 15.07], [15.55, 16.96], [17.42, 19.75], [20.2, 23.06], [23.38, 26.64], [26.97, 30.28], [30.61, 33.03], [33.39, 36.01], [36.26, 39.29], [39.55, 42.51]],
+  lato: [[0, 4.13], [5.38, 7.48], [8.38, 10.32], [11.16, 12.67], [13.39, 15.33], [15.75, 18.41], [19.15, 21.05], [21.82, 24.09], [24.97, 26.27], [27.1, 28.51], [29.26, 32.14], [32.88, 35.07], [35.68, 38.01], [38.6, 41.33], [41.93, 44.48]],
+  ballady: [[0.02, 2.71], [3.47, 5.59], [6.27, 7.41], [7.98, 9.88], [10.49, 11.8], [12.41, 14.52], [15.15, 17], [17.61, 19.99], [20.77, 22.83], [23.44, 25.18], [25.86, 28.9], [29.48, 32.27], [32.91, 35.68], [36.19, 38.23], [38.81, 41.78]],
+  film: [[0, 4.33], [5.37, 7.35], [7.81, 9.87], [10.2, 11.73], [12.11, 14.36], [14.76, 16.23], [16.6, 18.41], [18.69, 19.92], [20.19, 22.92], [23.22, 25.8], [26.08, 28.96], [29.2, 31.24], [31.51, 34.1], [34.25, 36.49], [36.71, 39.43]],
+  kids: [[0, 3.44], [3.97, 5.94], [6.49, 8.07], [8.57, 9.48], [9.95, 11.94], [12.43, 14.3], [14.74, 16.03], [16.59, 18.32], [18.76, 20.58], [21.29, 24.05], [24.49, 27.88], [28.33, 31.38], [31.85, 34.45], [34.7, 36.87], [36.95, 39.68]]
+};
+// Który prowadzący: własny talii, gdy gramy jedną talią, która go ma; w pozostałych przypadkach wspólny.
+const voicePack = (ids = S.decks || []) => ids.length === 1 && VOICE_CUES[ids[0]] ? ids[0] : 'mix';
+const curPack = () => dailyOn() || !S.fromDecks ? 'mix' : voicePack();
+function decodePeak(c, url) {
+  return fetch(url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))
     .then(b => new Promise((res, rej) => c.decodeAudioData(b, res, rej)))
     .then(buf => {
       let peak = 0;
       const d = buf.getChannelData(0); for (let i = 0; i < d.length; i += 4) peak = Math.max(peak, Math.abs(d[i]));
-      VOICE.bufs[f] = { buf, gain: peak ? Math.min(3, .85 / peak) : 1 };
-    }).catch(() => { failed = true; }))).then(() => { if (failed) VOICE.loading = null; });
+      return { buf, gain: peak ? Math.min(3, .85 / peak) : 1 };
+    });
 }
-function say(kind, delay = 0) {
-  if (!SFX.on || !VOICE.on || !SFX.ctx) return;
+// Zwraca obietnicę gotowości. Nieudane pliki (np. brak sieci) wczyta ponownie przy kolejnym wywołaniu.
+function loadVoice(pack = 'mix') {
+  if (!VOICE.on || !SFX.ctx) return Promise.resolve();
+  if (VOICE.loading[pack]) return VOICE.loading[pack];
+  const c = SFX.ctx;
+  let failed = false;
+  let job;
+  if (pack !== 'mix') job = VOICE.packs[pack] ? Promise.resolve() : decodePeak(c, `dzwieki/lektor/${pack}.mp3`).then(v => { VOICE.packs[pack] = v; }).catch(() => { failed = true; });
+  else job = Promise.all([...new Set(Object.values(VOICE_LINES).flat())].filter(f => !VOICE.bufs[f])
+    .map(f => decodePeak(c, `dzwieki/lektor/${f}.mp3`).then(v => { VOICE.bufs[f] = v; }).catch(() => { failed = true; })));
+  return VOICE.loading[pack] = job.then(() => { if (failed) delete VOICE.loading[pack]; });
+}
+// Kwestia do zagrania: { buf, gain, off, dur } albo null.
+function pickLine(kind, pack) {
+  const P = VOICE.packs[pack], cues = VOICE_CUES[pack];
+  if (pack !== 'mix' && P && cues) {
+    const map = { ok: ['ok1', 'ok2', 'ok3', 'ok4'], bad: ['bad1', 'bad2', 'bad3', 'bad4'], soloEnd: ['soloend'] };
+    const list = map[kind] || (VOICE_KEYS.includes(kind) ? [kind] : []);
+    if (list.length) {
+      let f = list[Math.floor(Math.random() * list.length)];
+      if (list.length > 1 && f === VOICE.last[pack + kind]) f = list[(list.indexOf(f) + 1) % list.length];
+      VOICE.last[pack + kind] = f;
+      const [a, b] = cues[VOICE_KEYS.indexOf(f)];
+      return { buf: P.buf, gain: P.gain, off: a, dur: b - a };
+    }
+  }
   const list = (VOICE_LINES[kind] || []).filter(f => VOICE.bufs[f]);
-  if (!list.length) return;
+  if (!list.length) return null;
   let f = list[Math.floor(Math.random() * list.length)];
   if (list.length > 1 && f === VOICE.last[kind]) f = list[(list.indexOf(f) + 1) % list.length];
   VOICE.last[kind] = f;
-  const v = VOICE.bufs[f], b = audioBus(), c = b.c, src = c.createBufferSource(), g = c.createGain();
+  const v = VOICE.bufs[f];
+  return { buf: v.buf, gain: v.gain, off: 0, dur: v.buf.duration };
+}
+function say(kind, delay = 0, pack = curPack()) {
+  if (!SFX.on || !VOICE.on || !SFX.ctx) return;
+  const v = pickLine(kind, pack);
+  if (!v) return;
+  const b = audioBus(), c = b.c, src = c.createBufferSource(), g = c.createGain();
   src.buffer = v.buf; g.gain.value = v.gain; src.connect(g); g.connect(b.raw);
   // Kolejka: nowa kwestia nie wchodzi na poprzednią, tylko czeka, aż ta się skończy.
-  const now = c.currentTime, at = Math.max(now + delay / 1000 + .02, (VOICE.until || 0) + .15), end = at + v.buf.duration;
-  src.start(at);
+  const now = c.currentTime, at = Math.max(now + delay / 1000 + .02, (VOICE.until || 0) + .15), end = at + v.dur;
+  src.start(at, v.off, v.dur);
   VOICE.until = end;
   VOICE.spans = (VOICE.spans || []).filter(([, e]) => e > now).concat([[at, end]]);
+  VOICE.srcs = (VOICE.srcs || []).filter(x => x.end > now).concat([{ src, end }]);
   setTimeout(duckSong, (at - now) * 1000);
   setTimeout(duckSong, (end - now) * 1000 + 200);
+}
+// Wyłączenie lektora w trakcie gry ucisza też kwestie, które już czekają w kolejce.
+function hushVoice() {
+  (VOICE.srcs || []).forEach(x => { try { x.src.stop(); } catch {} });
+  VOICE.srcs = []; VOICE.spans = []; VOICE.until = 0; duckSong();
 }
 // Fragment utworu cichnie, gdy mówi lektor. Na iPhonie głośności <audio> nie da się zmienić — tam fragment pauzuje się na czas kwestii.
 const VOL_OK = (() => { try { const a = new Audio(); a.volume = .5; return a.volume === .5; } catch { return false; } })();
@@ -4455,7 +4511,8 @@ function deckIntro(ids, label) {
   setTimeout(close, 3400); // zapas, gdyby animacje były wyłączone
   document.body.appendChild(el);
   playJingle(gem || daily ? 'mix' : jingleId(ids));
-  say(daily ? 'daily' : 'start', 1500);
+  const pack = gem || daily ? 'mix' : voicePack(ids), t0 = performance.now();
+  loadVoice(pack).then(() => { if ($('deckIntro') === el) say(daily ? 'daily' : 'start', Math.max(0, 1500 - (performance.now() - t0)), pack); });
   buzz([20, 60, 20]);
 }
 
@@ -4604,7 +4661,7 @@ $('deckTiles').addEventListener('click', e => {
     if (!selDecks.length) selDecks = ['mix'];
   }
   try { localStorage.setItem(SEL_KEY, JSON.stringify(selDecks)); } catch {}
-  if (!isGemini()) loadJingle(jingleId(selDecks)); // dżingiel gotowy, zanim padnie „Zaczynamy”
+  if (!isGemini()) { loadJingle(jingleId(selDecks)); loadVoice(voicePack(selDecks)); } // dżingiel i lektor gotowe, zanim padnie „Zaczynamy”
   const focus = id;
   renderDeckTiles(); updateDeckInfo();
   const again = $('deckTiles').querySelector(`[data-deck="${focus}"]`); if (again) again.focus();
@@ -4728,11 +4785,21 @@ $('result').addEventListener('click', e => {
 });
 // Dźwięki
 function renderSound() { $('soundBtn').textContent = SFX.on ? '🔊 Dźwięki' : '🔇 Bez dźwięków'; $('soundBtn').setAttribute('aria-pressed', String(SFX.on)); }
-$('soundBtn').addEventListener('click', () => { SFX.on = !SFX.on; try { localStorage.setItem('pmm_sound', SFX.on ? '1' : '0'); } catch {} renderSound(); if (SFX.on) sfx.token(); });
+$('soundBtn').addEventListener('click', () => { SFX.on = !SFX.on; try { localStorage.setItem('pmm_sound', SFX.on ? '1' : '0'); } catch {} renderSound(); if (SFX.on) sfx.token(); else hushVoice(); });
 $('quitBtn').addEventListener('click', () => endGame('Gra przerwana.'));
 $('againBtn').addEventListener('click', () => { S.prefetch = null; renderModes(); updateDeckInfo(); renderResume(); renderDaily(); show('setup'); });
-$('voiceOn').checked = VOICE.on;
-$('voiceOn').addEventListener('change', e => { VOICE.on = e.target.checked; try { localStorage.setItem('pmm_voice', VOICE.on ? '1' : '0'); } catch {} if (VOICE.on) { unlockAudio(); loadVoice().then(() => say('ok')); } });
+function setVoice(on, preview) {
+  VOICE.on = on; try { localStorage.setItem('pmm_voice', on ? '1' : '0'); } catch {}
+  $('voiceOn').checked = on;
+  $('voiceBtn').textContent = on ? '🎙 Lektor' : '🎙 Bez lektora'; $('voiceBtn').setAttribute('aria-pressed', String(on));
+  if (!on) return hushVoice();
+  unlockAudio();
+  const pack = $('game').classList.contains('hidden') ? (isGemini() ? 'mix' : voicePack(selDecks)) : curPack();
+  if (preview) loadVoice(pack).then(() => say('ok', 0, pack));
+}
+setVoice(VOICE.on);
+$('voiceOn').addEventListener('change', e => setVoice(e.target.checked, true));
+$('voiceBtn').addEventListener('click', () => setVoice(!VOICE.on, true));
 $('dailyBtn').addEventListener('click', () => { sfx.tick(); if (S.dailyShown !== dayNo()) return renderDaily(); startDaily(); }); // po północy: najpierw pokaż nowy dzień
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('setup').classList.contains('hidden')) renderDaily(); });
 $('shareBtn').addEventListener('click', async () => {
