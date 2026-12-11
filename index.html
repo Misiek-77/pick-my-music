@@ -485,6 +485,7 @@ Bartek</textarea>
         </div>
       </div>
       <label class="switch"><input type="checkbox" id="easy"> Tryb łatwy: wystarczy trafić dekadę, a na płycie widać rozmytą okładkę</label>
+      <label class="switch"><input type="checkbox" id="voiceOn" checked> Lektor: głos prowadzącego komentuje trafienia i pudła</label>
 
       <div id="geminiBox" class="hidden">
         <label for="theme">Motyw talii</label>
@@ -3327,7 +3328,7 @@ const songKey = s => (s.artist + '|' + s.title).toLowerCase();
 function loadPlayed() { try { return new Set(JSON.parse(localStorage.getItem(HIST_KEY) || '[]')); } catch { return new Set(); } }
 function savePlayed(set) { try { localStorage.setItem(HIST_KEY, JSON.stringify([...set])); } catch {} }
 function markPlayed(song) {
-  if (!S.fromDecks) return; // talie z Gemini nie trafiają do historii
+  if (!S.fromDecks || dailyOn()) return; // talie z Gemini i wyzwanie dnia nie trafiają do historii
   const h = loadPlayed(); h.add(songKey(song)); savePlayed(h);
 }
 
@@ -3427,10 +3428,12 @@ const DAILY_KEY = 'pmm_daily', DAILY_N = 10;
 const dailyOn = () => !!S.daily;
 function dayNo(d = new Date()) { return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2026, 11, 1)) / 864e5) + 1; }
 function seeded(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// Każdy utwór dostaje na dany dzień liczbę z hasza (dzień + klucz utworu); wygrywa 120 najmniejszych.
+// Dodanie lub usunięcie utworu w taliach nie przetasowuje więc całego wyzwania, najwyżej podmienia jeden utwór.
+function hash32(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
 function dailySongs(n) {
-  const all = DECKS.mix.songs, r = seeded(n * 7919 + 17), idx = [...all.keys()];
-  for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
-  return idx.slice(0, 60).map(i => ({ ...all[i] })); // zapas na utwory bez fragmentu w iTunes/Deezerze
+  return DECKS.mix.songs.map(x => ({ x, r: seeded(hash32(n + '|' + songKey(x)))() }))
+    .sort((a, b) => a.r - b.r).slice(0, 120).map(o => ({ ...o.x })); // zapas na utwory bez fragmentu w iTunes/Deezerze
 }
 function loadDaily() { try { const d = JSON.parse(localStorage.getItem(DAILY_KEY) || 'null'); if (d && typeof d === 'object') return d; } catch {} return {}; }
 function saveDaily(d) { try { localStorage.setItem(DAILY_KEY, JSON.stringify(d)); } catch {} }
@@ -3445,7 +3448,7 @@ function dailyShareText(d) {
 const SFX = { ctx: null, on: true };
 try { SFX.on = localStorage.getItem('pmm_sound') !== '0'; } catch {}
 // Kontekst audio tworzony przy pierwszym kliknięciu — poza gestem przeglądarka uruchamia go wyciszony.
-function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); loadSamples(); if (typeof menuMusic === 'function') menuMusic(); } catch {} }
+function unlockAudio() { try { const c = SFX.ctx || (SFX.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === 'suspended') c.resume(); loadSamples(); loadVoice(); if (!isGemini()) loadJingle(jingleId(selDecks)); if (typeof menuMusic === 'function') menuMusic(); } catch {} }
 // Pierwsze dotknięcie strony tworzy kontekst audio, więc nagrania zdążą się wczytać, zanim padnie „Zaczynamy”.
 addEventListener('pointerdown', () => unlockAudio(), { once: true, capture: true });
 // ---------- efekty dźwiękowe: syntezowane w przeglądarce (Web Audio), bez plików ----------
@@ -3677,7 +3680,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const plural = (n, one, few, many) => n + ' ' + (n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? few : many);
 const utwory = n => plural(n, 'utwór', 'utwory', 'utworów');
 const karty = n => plural(n, 'karta', 'karty', 'kart');
-function show(view) { ['setup', 'loadingView', 'game', 'endView'].forEach(v => $(v).classList.toggle('hidden', v !== view)); document.body.classList.toggle('ingame', view === 'game'); document.body.classList.toggle('onsetup', view === 'setup'); if (TUT) coach(); if (typeof menuMusic === 'function') menuMusic(); }
+function show(view) { if (view === 'setup' && typeof renderDaily === 'function') renderDaily(); ['setup', 'loadingView', 'game', 'endView'].forEach(v => $(v).classList.toggle('hidden', v !== view)); document.body.classList.toggle('ingame', view === 'game'); document.body.classList.toggle('onsetup', view === 'setup'); if (TUT) coach(); if (typeof menuMusic === 'function') menuMusic(); }
 
 // JSONP tylko dla Deezera — jego API nie obsługuje CORS.
 function jsonp(url) {
@@ -3761,13 +3764,15 @@ async function fromDeezer(song) {
     })));
   } catch (e) { console.warn('Deezer', e); return { error: true }; }
 }
-async function findPreview(song) {
+async function findPreview(song, strict) {
   const it = await fromItunes(song);
   if (it && !it.error) return it;
   const dz = await fromDeezer(song);
   if (dz && !dz.error) return dz;
   // Oba nie odpowiedziały — utworu nie wyrzucamy, spróbujemy później.
   if (it && it.error && dz && dz.error) return { error: true };
+  // Wyzwanie dnia: gdy iTunes milczy, a Deezer (inny katalog) utworu nie ma, czekamy na iTunes — u innych ten utwór jest.
+  if (strict && it && it.error) return { error: true };
   return null; // przynajmniej jedno źródło odpowiedziało, że utworu nie ma
 }
 
@@ -3986,7 +3991,7 @@ async function nextPlayable() {
   while (deck.length) {
     if (gid !== S.gameId) return null;
     const song = deck.pop();
-    const p = await findPreview(song);
+    const p = await findPreview(song, dailyOn());
     if (p && !p.error) return { ...song, ...p };
     if (!p) continue; // utworu nie ma w iTunes: pomijamy
     deck.push(song);
@@ -4050,7 +4055,7 @@ async function nextTurn(samePlayer = false) {
 // Liczy tylko w fazie wybierania miejsca. Gdy czas minie: wybrane miejsce zostaje zatwierdzone, a bez wyboru karta przepada.
 function startTimer() {
   stopTimer();
-  if (!S.timeLimit || S.phase !== 'listen') return;
+  if (!S.timeLimit || S.phase !== 'listen' || S.introOpen) return; // podczas intro czas nie leci
   const gid = S.gameId;
   S.timeLeft = S.timeLimit;
   renderTimer();
@@ -4077,7 +4082,7 @@ function renderTimer() {
 
 function togglePlay() {
   if (!S.audio) return;
-  if (S.audio.paused) { TUT.heard = true; coach(); S.audio.play().then(() => setSpin(true)).catch(() => { $('status').textContent = 'Nie udało się odtworzyć dźwięku. Pomiń utwór.'; }); }
+  if (S.audio.paused) { TUT.heard = true; coach(); S.audio.duckPaused = false; duckSong(true); S.audio.play().then(() => setSpin(true)).catch(() => { $('status').textContent = 'Nie udało się odtworzyć dźwięku. Pomiń utwór.'; }); }
   else { S.audio.pause(); setSpin(false); }
 }
 function stopAudio() { const a = S.audio; S.audio = null; if (a) { a.pause(); a.removeAttribute('src'); try { a.load(); } catch {} } setSpin(false); updateRing(); }
@@ -4144,6 +4149,7 @@ function reveal(how) {
   const gidR = S.gameId;
   setTimeout(() => { if (gidR === S.gameId) ({ ok: sfx.ok, steal: sfx.steal, bad: sfx.bad })[cls](); }, 380);
   if (yearBonus) setTimeout(sfx.token, 850);
+  setTimeout(() => { if (gidR === S.gameId) say(yearBonus ? 'exact' : how === 'timeout' ? 'timeout' : cls === 'ok' ? 'ok' : cls === 'steal' ? 'steal' : 'bad'); }, 950);
   const bonus = tokensOn() && !bought && how !== 'timeout'
     ? `<div class="extra" id="bonusBox"><span class="q">${esc(speaker(p))}: tytuł i wykonawca trafione przed odsłonięciem?</span>
         <button class="small-btn" id="bonusYes" ${p.tokens >= TOKENS_MAX ? 'disabled title="Masz już najwięcej żetonów"' : ''}>Tak, +1 żeton</button></div>` : '';
@@ -4159,7 +4165,7 @@ function reveal(how) {
     <div class="report" id="reportBox"><button class="linkbtn" id="reportBtn">Zły rok?</button></div></div></div>`;
   render();
   if (dailyDone) { const gid = S.gameId; $('nextBtn').classList.add('hidden'); setTimeout(() => { if (gid === S.gameId) endGame(); }, 2600); return; }
-  if (soloOn() && !gets) { const gid = S.gameId; $('nextBtn').classList.add('hidden'); setTimeout(() => { if (gid === S.gameId) endGame(); }, 2600); return; }
+  if (soloOn() && !gets) { dropSave(); const gid = S.gameId; $('nextBtn').classList.add('hidden'); setTimeout(() => { if (gid === S.gameId) endGame(); }, 2600); return; }
   const winner = S.players.find(pl => pl.cards.length >= S.target);
   if (winner) { const gid = S.gameId; setTimeout(() => { if (gid === S.gameId) endGame(); }, 2200); }
 }
@@ -4251,7 +4257,7 @@ function endGame(reason) {
   dropSave();
   renderStats();
   show('endView');
-  if (finished || !reason) sfx.win();
+  if (finished || !reason) { sfx.win(); say('win', 700); }
 }
 
 function endSolo(reason) {
@@ -4266,11 +4272,12 @@ function endSolo(reason) {
   dropSave();
   renderStats();
   show('endView');
-  if (rec && n > 0) sfx.win();
+  if (rec && n > 0) { sfx.win(); say('record', 700); } else say('soloEnd', 300);
 }
 
 function startDaily() {
   const n = dayNo(), d = loadDaily();
+  if (d.day === n && !d.done && d.row && d.row.length >= DAILY_N) finishDaily(d); // zamknięte tuż po ostatniej karcie
   if (d.day === n && d.done) return showDaily(d);
   unlockAudio(); loadJingle('mix');
   const cur = d.day === n ? d : { ...d, day: n, row: [], used: [], done: false };
@@ -4293,18 +4300,30 @@ function dailyRound(c, ok) {
   const d = S.daily;
   d.row.push({ t: c.title, a: c.artist, y: c.year, ok });
   d.used.push(songKey(c));
+  if (d.row.length >= DAILY_N) finishDaily(d); // od razu: zamknięcie strony w tej chwili nie zostawi wyzwania „przerwanego”
   saveDaily(d);
   return d.row.length >= DAILY_N;
+}
+// Zalicza wyzwanie: wynik i seria dni.
+function finishDaily(d) {
+  if (d.done) return;
+  d.streak = d.lastDone === d.day - 1 ? (d.streak || 0) + 1 : 1; d.lastDone = d.day; d.done = true;
+  saveDaily(d);
 }
 function endDaily(reason) {
   const d = S.daily;
   S.daily = null; S.mode = S.prevMode || 'classic';
-  dropSave();
-  if (d.row.length < DAILY_N) { renderDaily(); show('setup'); return; } // przerwane — można dokończyć później
-  const n = d.day;
-  if (!d.done) { d.streak = d.lastDone === n - 1 ? (d.streak || 0) + 1 : 1; d.lastDone = n; d.done = true; saveDaily(d); }
+  S.introOpen = false;
+  // Talia się skończyła (wszystkie utwory dnia bez fragmentu): zaliczamy to, co zagrane.
+  if (d.row.length < DAILY_N && reason === 'Talia się skończyła.' && d.row.length) finishDaily(d);
+  if (!d.done) { // przerwane — można dokończyć później
+    renderDaily(); show('setup');
+    if (reason && reason !== 'Gra przerwana.') $('setupErr').textContent = 'Wyzwanie dnia przerwane: ' + reason + ' Postęp jest zapisany, kliknij „Dokończ”.';
+    return;
+  }
   showDaily(d);
   if (dailyHits(d.row) >= 7) sfx.win();
+  say('dailyEnd', 600);
 }
 function showDaily(d) {
   const hits = dailyHits(d.row), st = dailyStreak(d);
@@ -4320,6 +4339,8 @@ function showDaily(d) {
 }
 function renderDaily() {
   const n = dayNo(), d = loadDaily(), st = dailyStreak(d, n);
+  S.dailyShown = n;
+  if (d.day === n && !d.done && d.row && d.row.length >= DAILY_N) finishDaily(d);
   $('dailyTitle').textContent = `Wyzwanie dnia #${n}`;
   let info, btn;
   if (d.day === n && d.done) { info = `Twój wynik: ${dailyHits(d.row)}/${DAILY_N} ${dailyGrid(d.row)}`; btn = 'Pokaż wynik'; }
@@ -4327,6 +4348,59 @@ function renderDaily() {
   else { info = `${DAILY_N} utworów, takie same dla wszystkich. Wynik wyślesz znajomym.`; btn = 'Graj'; }
   if (st > 1) info += ` · seria ${st} dni`;
   $('dailyInfo').textContent = info; $('dailyBtn').textContent = btn;
+}
+
+// ---------- lektor ----------
+// Krótkie kwestie prowadzącego (nagrane w ElevenLabs): dzwieki/lektor/<plik>.mp3. Losuje wariant, nie powtarza tego samego dwa razy z rzędu.
+// Gra słychać tylko przy włączonych dźwiękach. Fragment utworu na czas kwestii przycisza się.
+const VOICE = { on: true, bufs: {}, last: {}, loading: false };
+try { VOICE.on = localStorage.getItem('pmm_voice') !== '0'; } catch {}
+const VOICE_LINES = { start: ['start'], daily: ['daily'], ok: ['ok1', 'ok2', 'ok3', 'ok4', 'ok5'], bad: ['bad1', 'bad2', 'bad3', 'bad4'],
+  steal: ['steal'], exact: ['exact'], timeout: ['timeout'], win: ['win'], record: ['record'], soloEnd: ['soloend'], dailyEnd: ['dailyend'] };
+// Zwraca obietnicę gotowości. Pliki, które się nie wczytały (np. brak sieci), próbuje ponownie przy kolejnym wywołaniu.
+function loadVoice() {
+  if (!VOICE.on || !SFX.ctx) return Promise.resolve();
+  if (VOICE.loading) return VOICE.loading;
+  const c = SFX.ctx;
+  let failed = false;
+  const files = [...new Set(Object.values(VOICE_LINES).flat())].filter(f => !VOICE.bufs[f]);
+  return VOICE.loading = Promise.all(files.map(f => fetch(`dzwieki/lektor/${f}.mp3`)
+    .then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))
+    .then(b => new Promise((res, rej) => c.decodeAudioData(b, res, rej)))
+    .then(buf => {
+      let peak = 0;
+      const d = buf.getChannelData(0); for (let i = 0; i < d.length; i += 4) peak = Math.max(peak, Math.abs(d[i]));
+      VOICE.bufs[f] = { buf, gain: peak ? Math.min(3, .85 / peak) : 1 };
+    }).catch(() => { failed = true; }))).then(() => { if (failed) VOICE.loading = null; });
+}
+function say(kind, delay = 0) {
+  if (!SFX.on || !VOICE.on || !SFX.ctx) return;
+  const list = (VOICE_LINES[kind] || []).filter(f => VOICE.bufs[f]);
+  if (!list.length) return;
+  let f = list[Math.floor(Math.random() * list.length)];
+  if (list.length > 1 && f === VOICE.last[kind]) f = list[(list.indexOf(f) + 1) % list.length];
+  VOICE.last[kind] = f;
+  const v = VOICE.bufs[f], b = audioBus(), c = b.c, src = c.createBufferSource(), g = c.createGain();
+  src.buffer = v.buf; g.gain.value = v.gain; src.connect(g); g.connect(b.raw);
+  // Kolejka: nowa kwestia nie wchodzi na poprzednią, tylko czeka, aż ta się skończy.
+  const now = c.currentTime, at = Math.max(now + delay / 1000 + .02, (VOICE.until || 0) + .15), end = at + v.buf.duration;
+  src.start(at);
+  VOICE.until = end;
+  VOICE.spans = (VOICE.spans || []).filter(([, e]) => e > now).concat([[at, end]]);
+  setTimeout(duckSong, (at - now) * 1000);
+  setTimeout(duckSong, (end - now) * 1000 + 200);
+}
+// Fragment utworu cichnie, gdy mówi lektor. Na iPhonie głośności <audio> nie da się zmienić — tam fragment pauzuje się na czas kwestii.
+const VOL_OK = (() => { try { const a = new Audio(); a.volume = .5; return a.volume === .5; } catch { return false; } })();
+const voiceSpeaking = () => { const c = SFX.ctx, t = c ? c.currentTime : 0; return !!c && (VOICE.spans || []).some(([s, e]) => t >= s - .05 && t < e); };
+function duckSong(userStarted) {
+  const a = S.audio;
+  if (!a) return;
+  const on = voiceSpeaking();
+  if (VOL_OK) { a.volume = on ? .3 : 1; return; }
+  if (userStarted) return; // gracz sam włączył odtwarzanie — nie przerywamy mu
+  if (on && !a.paused) { a.pause(); a.duckPaused = true; }
+  else if (!on && a.duckPaused) { a.duckPaused = false; a.play().catch(() => {}); }
 }
 
 // ---------- intro talii ----------
@@ -4351,7 +4425,7 @@ function playJingle(id) {
   const t0 = performance.now(), p = loadJingle(id);
   if (!p) return;
   p.then(j => {
-    if (!j || performance.now() - t0 > 900) return; // za późno — nie zagłuszaj gry
+    if (!j || performance.now() - t0 > 1500) return; // za późno — nie zagłuszaj gry
     const b = audioBus(), c = b.c, src = c.createBufferSource(), g = c.createGain();
     src.buffer = j.buf; g.gain.value = j.gain; src.connect(g); g.connect(b.raw);
     src.start(c.currentTime + .02);
@@ -4370,12 +4444,18 @@ function deckIntro(ids, label) {
   el.id = 'deckIntro'; el.className = 'deck-intro'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
   el.innerHTML = `<div class="in"><div class="intro-covers n${Math.max(1, real.length)}">${covers}</div>
     <div class="intro-kicker">Gramy</div><div class="intro-name">${esc(name)}</div><div class="intro-sub">${esc(sub)}</div></div>`;
-  const close = () => { if (el.isConnected) el.remove(); if (typeof coach === 'function') coach(); };
+  S.introOpen = true;
+  const close = () => {
+    if (el.isConnected) el.remove();
+    if (!S.introOpen || $('deckIntro')) return;
+    S.introOpen = false; coach(); if (!S.timer) startTimer();
+  };
   el.addEventListener('animationend', e => { if (e.target === el) close(); });
   el.addEventListener('click', close);
   setTimeout(close, 3400); // zapas, gdyby animacje były wyłączone
   document.body.appendChild(el);
   playJingle(gem || daily ? 'mix' : jingleId(ids));
+  say(daily ? 'daily' : 'start', 1500);
   buzz([20, 60, 20]);
 }
 
@@ -4394,7 +4474,7 @@ function coach() {
   if (TUT.on && inGame && S.phase === 'reveal' && TUT.seen3) return endTutorial();
   let step = 0;
   if (TUT.on && inGame && S.phase === 'listen') step = !TUT.heard ? 1 : S.slot === null ? 2 : 3;
-  if (!step) { box.classList.add('hidden'); return; }
+  if (!step || S.introOpen) { box.classList.add('hidden'); return; }
   if (step === 3) TUT.seen3 = true;
   const target = $(['', 'playBtn', 'timeline', 'confirmBtn'][step]);
   $('coachText').innerHTML = [, '<b>Kliknij płytę</b>, żeby posłuchać fragmentu piosenki.',
@@ -4524,6 +4604,7 @@ $('deckTiles').addEventListener('click', e => {
     if (!selDecks.length) selDecks = ['mix'];
   }
   try { localStorage.setItem(SEL_KEY, JSON.stringify(selDecks)); } catch {}
+  if (!isGemini()) loadJingle(jingleId(selDecks)); // dżingiel gotowy, zanim padnie „Zaczynamy”
   const focus = id;
   renderDeckTiles(); updateDeckInfo();
   const again = $('deckTiles').querySelector(`[data-deck="${focus}"]`); if (again) again.focus();
@@ -4650,7 +4731,10 @@ function renderSound() { $('soundBtn').textContent = SFX.on ? '🔊 Dźwięki' :
 $('soundBtn').addEventListener('click', () => { SFX.on = !SFX.on; try { localStorage.setItem('pmm_sound', SFX.on ? '1' : '0'); } catch {} renderSound(); if (SFX.on) sfx.token(); });
 $('quitBtn').addEventListener('click', () => endGame('Gra przerwana.'));
 $('againBtn').addEventListener('click', () => { S.prefetch = null; renderModes(); updateDeckInfo(); renderResume(); renderDaily(); show('setup'); });
-$('dailyBtn').addEventListener('click', () => { sfx.tick(); startDaily(); });
+$('voiceOn').checked = VOICE.on;
+$('voiceOn').addEventListener('change', e => { VOICE.on = e.target.checked; try { localStorage.setItem('pmm_voice', VOICE.on ? '1' : '0'); } catch {} if (VOICE.on) { unlockAudio(); loadVoice().then(() => say('ok')); } });
+$('dailyBtn').addEventListener('click', () => { sfx.tick(); if (S.dailyShown !== dayNo()) return renderDaily(); startDaily(); }); // po północy: najpierw pokaż nowy dzień
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('setup').classList.contains('hidden')) renderDaily(); });
 $('shareBtn').addEventListener('click', async () => {
   const text = S.shareText || '';
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
