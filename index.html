@@ -237,6 +237,36 @@
   table.stats { width: 100%; border-collapse: collapse; font-size: 14px; }
   table.stats th, table.stats td { padding: 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
   table.stats th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .stats-h { font-size: 13px; color: var(--muted); font-weight: 600; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .06em; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+  .kpi { background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .kpi b { display: block; font-size: 22px; font-weight: 700; }
+  .kpi span { font-size: 12px; color: var(--muted); }
+  .ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .ach { display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; }
+  .ach .ico { font-size: 24px; line-height: 1; }
+  .ach b { display: block; font-size: 13px; }
+  .ach small { display: block; font-size: 11px; color: var(--muted); line-height: 1.3; }
+  .ach.off { opacity: .45; }
+  .ach.off .ico { filter: grayscale(1); }
+  .ach.on { border-color: rgba(139,108,255,.55); background: rgba(139,108,255,.1); }
+  .pchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .pchips button { padding: 5px 12px; font-size: 13px; border-radius: 999px; background: rgba(255,255,255,.06); color: var(--text); border: 1px solid var(--line); }
+  .pchips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .decbars { display: grid; gap: 5px; }
+  .decbar { display: grid; grid-template-columns: 44px 1fr 64px; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+  .decbar i { display: block; height: 10px; border-radius: 6px; background: rgba(255,255,255,.07); overflow: hidden; }
+  .decbar i::before { content: ''; display: block; height: 100%; width: var(--w); background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 6px; }
+  .decbar span:last-child { text-align: right; }
+  .ach-toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translate(-50%, 24px); opacity: 0; z-index: 1000;
+    display: flex; gap: 12px; align-items: center; max-width: min(92vw, 380px); background: var(--panel); border: 1px solid var(--accent);
+    border-radius: 14px; padding: 10px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.45); transition: opacity .3s, transform .3s; pointer-events: none; }
+  .ach-toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .ach-toast .ico { font-size: 30px; }
+  .ach-toast small { display: block; font-size: 11px; color: var(--accent-2); text-transform: uppercase; letter-spacing: .08em; }
+  .ach-toast b { display: block; }
+  .ach-toast .sub { display: block; font-size: 12px; }
+  @media (prefers-reduced-motion: reduce) { .ach-toast { transition: none; } }
 
   /* ---------- Ekran zwycięzcy: karta wysuwa się i powiększa, ranking wchodzi po kolei ---------- */
   #endView { max-width: 480px; margin: 6vh auto 0; text-align: center; }
@@ -528,10 +558,10 @@ Bartek</textarea>
         <p class="sub">Na iPhonie otwórz grę w Safari, stuknij <b>Udostępnij</b>, a potem <b>Do ekranu początkowego</b>. Na Androidzie w Chrome: menu ⋮ → <b>Zainstaluj aplikację</b>. Gra otworzy się na pełnym ekranie, z własną ikoną.</p>
         <button class="ghost small-btn hidden" id="installBtn">Zainstaluj teraz</button>
       </details>
-      <details id="statsBox" class="hidden">
-        <summary>Statystyki (<span id="statsGames">0</span>)</summary>
+      <details id="statsBox">
+        <summary><span>Statystyki i osiągnięcia (<span id="statsGames">0</span>)</span></summary>
         <div id="statsBody"></div>
-        <div class="actions" style="margin-top:10px"><button class="ghost small-btn" id="clearStats">Wyczyść statystyki</button></div>
+        <div class="actions" style="margin-top:10px"><button class="ghost small-btn" id="clearStats">Wyczyść statystyki i osiągnięcia</button></div>
       </details>
       <details id="reportsBox">
         <summary>Zgłoszone błędne lata (<span id="reportsCount">0</span>)</summary>
@@ -3344,7 +3374,7 @@ function loadStats() { try { const s = JSON.parse(localStorage.getItem(STATS_KEY
 function saveStats(s) { try { localStorage.setItem(STATS_KEY, JSON.stringify(s)); } catch {} }
 // Wynik jednej tury dla gracza: trafienie lub pudło, seria i dekada utworu.
 function trackTry(p, hit, year) {
-  const g = p.g || (p.g = { tries: 0, hits: 0, streak: 0, best: 0, dec: {} });
+  const g = p.g || (p.g = { tries: 0, hits: 0, streak: 0, best: 0, exact: 0, dec: {} });
   g.tries++;
   if (hit) { g.hits++; g.streak++; g.best = Math.max(g.best, g.streak); } else g.streak = 0;
   const d = Math.floor(year / 10) * 10, e = g.dec[d] || (g.dec[d] = { t: 0, h: 0 });
@@ -3355,16 +3385,21 @@ function recordGame(winnerNames, finished) {
   if (!S.players.some(p => p.g && p.g.tries)) return;
   const s = loadStats();
   s.games++;
+  const oneDeck = S.fromDecks && S.decks && S.decks.length === 1 && DECKS[S.decks[0]] ? S.decks[0] : null;
   for (const id of (S.fromDecks ? (S.decks || selDecks) : ['gemini'])) s.decks[id] = (s.decks[id] || 0) + 1;
   for (const p of S.players) {
     const k = p.name.trim().toLowerCase();
     const sp = s.players[k] || (s.players[k] = { name: p.name, games: 0, wins: 0, tries: 0, hits: 0, best: 0, dec: {} });
     const g = p.g || { tries: 0, hits: 0, best: 0, dec: {} };
     sp.name = p.name; sp.games++; sp.tries += g.tries; sp.hits += g.hits; sp.best = Math.max(sp.best, g.best);
+    sp.exact = (sp.exact || 0) + (g.exact || 0);
     if (finished && winnerNames.includes(p.name)) sp.wins++;
     for (const [d, e] of Object.entries(g.dec)) { const x = sp.dec[d] || (sp.dec[d] = { t: 0, h: 0 }); x.t += e.t; x.h += e.h; }
+    // Skuteczność w talii — tylko z gier na jednej talii, inaczej nie wiadomo, z której był utwór.
+    if (oneDeck && g.tries) { const dk = sp.dk || (sp.dk = {}), x = dk[oneDeck] || (dk[oneDeck] = { t: 0, h: 0 }); x.t += g.tries; x.h += g.hits; }
   }
   saveStats(s);
+  achGame(s, winnerNames, finished);
 }
 const pct = (h, t) => t ? Math.round(100 * h / t) + '%' : '—';
 // Najlepsza dekada: najwyższa skuteczność przy co najmniej 3 próbach.
@@ -3372,6 +3407,82 @@ function bestDecade(dec) {
   let best = null;
   for (const [d, e] of Object.entries(dec)) if (e.t >= 3 && (!best || e.h / e.t > best.r)) best = { d, r: e.h / e.t };
   return best ? `lata ${String(best.d).slice(2)}. (${Math.round(best.r * 100)}%)` : '—';
+}
+// Najlepsza talia gracza: najwyższa skuteczność przy co najmniej 5 próbach.
+function bestDeck(dk) {
+  let best = null;
+  for (const [d, e] of Object.entries(dk || {})) if (DECKS[d] && e.t >= 5 && (!best || e.h / e.t > best.r)) best = { d, r: e.h / e.t };
+  return best ? `${DECKS[best.d].name} (${Math.round(best.r * 100)}%)` : '—';
+}
+
+// ---------- osiągnięcia (w tej przeglądarce, wspólne dla wszystkich grających na tym urządzeniu) ----------
+const ACH_KEY = 'pmm_ach_v1';
+const ACH = [
+  ['first', '🎵', 'Pierwsza płyta', 'Zagraj pierwszą grę'],
+  ['win', '🏆', 'Na podium', 'Wygraj grę z innymi graczami'],
+  ['games10', '📻', 'Stały bywalec', 'Zagraj 10 gier'],
+  ['games50', '💿', 'Melomaniak', 'Zagraj 50 gier'],
+  ['streak5', '🔥', 'Passa', '5 trafień z rzędu w jednej grze'],
+  ['streak10', '⚡', 'Nie do zatrzymania', '10 trafień z rzędu w jednej grze'],
+  ['exact', '🎯', 'Co do roku', 'Wpisz rok co do joty (tryb z żetonami)'],
+  ['exact10', '📚', 'Chodząca encyklopedia', '10 razy rok co do joty'],
+  ['steal', '🦹', 'Złodziej przebojów', 'Udane przejęcie karty rywala'],
+  ['oldie', '📼', 'Retro ucho', 'Traf utwór sprzed 1970 roku'],
+  ['decades', '🕰️', 'Podróżnik w czasie', 'Trafienia z 7 różnych dekad'],
+  ['solo10', '🎤', 'Solista', 'Seria 10 kart w trybie solo'],
+  ['solo25', '🎸', 'Wirtuoz', 'Seria 25 kart w trybie solo'],
+  ['daily', '📅', 'Codzienna dawka', 'Ukończ wyzwanie dnia'],
+  ['daily10', '💯', 'Perfekcja', '10/10 w wyzwaniu dnia'],
+  ['daily7', '🗓️', 'Tydzień z muzyką', 'Wyzwanie dnia 7 dni z rzędu'],
+  ['decks5', '🧭', 'Odkrywca', 'Zagraj 5 różnymi taliami'],
+  ['decksAll', '👑', 'Kolekcjoner', 'Zagraj każdą talią'],
+];
+function loadAch() { try { const a = JSON.parse(localStorage.getItem(ACH_KEY) || '{}'); if (a && typeof a === 'object') return a; } catch {} return {}; }
+// Odblokowanie: zapis, dźwięk i dymek na dole ekranu (kilka naraz idzie po kolei).
+const achQueue = [];
+function unlock(id) {
+  const a = loadAch();
+  if (a[id] || !ACH.some(x => x[0] === id)) return;
+  a[id] = Date.now();
+  try { localStorage.setItem(ACH_KEY, JSON.stringify(a)); } catch {}
+  achQueue.push(id);
+  if (achQueue.length === 1) achToast();
+  if (typeof renderStats === 'function') renderStats();
+}
+function achToast() {
+  const id = achQueue[0]; if (!id) return;
+  const [, ico, name, desc] = ACH.find(x => x[0] === id);
+  const el = document.createElement('div');
+  el.className = 'ach-toast'; el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="ico">${ico}</span><span><small>Nowe osiągnięcie</small><b>${esc(name)}</b><span class="sub">${esc(desc)}</span></span>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  setTimeout(() => { if (SFX.on) sfx.token(); }, 150);
+  setTimeout(() => { el.classList.remove('on'); setTimeout(() => { el.remove(); achQueue.shift(); achToast(); }, 350); }, 3200);
+}
+// Po każdej odsłoniętej karcie (poza kupioną).
+function achReveal(p, hit, year, exact, steal) {
+  const s = loadStats();
+  if (exact) { s.exact = (s.exact || 0) + 1; unlock('exact'); if (s.exact >= 10) unlock('exact10'); }
+  if (steal) { s.steals = (s.steals || 0) + 1; unlock('steal'); }
+  if (hit) {
+    const d = s.decHit || (s.decHit = {}); d[Math.floor(year / 10) * 10] = 1;
+    if (Object.keys(d).length >= 7) unlock('decades');
+    if (year < 1970) unlock('oldie');
+  }
+  saveStats(s);
+  const st = p && p.g ? p.g.streak : 0;
+  if (st >= 5) unlock('streak5');
+  if (st >= 10) unlock('streak10');
+}
+function achGame(s, winnerNames, finished) {
+  unlock('first');
+  if (s.games >= 10) unlock('games10');
+  if (s.games >= 50) unlock('games50');
+  if (finished && S.players.length > 1 && winnerNames.length === 1) unlock('win');
+  const played = Object.keys(s.decks).filter(id => DECKS[id] && id !== 'mix');
+  if (played.length >= 5) unlock('decks5');
+  if (Object.keys(DECKS).filter(id => id !== 'mix').every(id => played.includes(id))) unlock('decksAll');
 }
 
 // ---------- wybór talii: kilka naraz ----------
@@ -4140,6 +4251,8 @@ function reveal(how) {
   }
   if (gets) { c.isNew = gets === p; gets.cards.push(c); }
   if (!bought && !dailyOn()) trackTry(p, gets === p, y);
+  if (yearBonus && p.g) p.g.exact = (p.g.exact || 0) + 1;
+  if (!bought) achReveal(p, gets === p, y, yearBonus, cls === 'steal');
   const dailyDone = dailyOn() && dailyRound(c, !!gets);
   if (dailyOn()) msg += ` <span class="sub">Runda ${S.daily.row.length}/${DAILY_N}</span>`;
   // Przejęta karta: pokaż w wyniku, gdzie trafiła na osi przejmującego.
@@ -4263,6 +4376,8 @@ function endGame(reason) {
 function endSolo(reason) {
   const p = S.players[0], n = soloScore(p), best = soloBest(), rec = n > best;
   if (rec) try { localStorage.setItem(soloKey(), String(n)); } catch {}
+  if (n >= 10) unlock('solo10');
+  if (n >= 25) unlock('solo25');
   $('winLabel').textContent = rec ? 'Nowy rekord!' : 'Koniec serii';
   $('winnerText').textContent = karty(n);
   $('winnerSub').textContent = reason || (rec ? (best ? `Poprzedni rekord: ${karty(best)}` : 'Pierwszy rekord ustanowiony') : `Twój rekord: ${karty(best)}`) + (S.easy ? ' · tryb łatwy' : '');
@@ -4308,7 +4423,11 @@ function dailyRound(c, ok) {
 function finishDaily(d) {
   if (d.done) return;
   d.streak = d.lastDone === d.day - 1 ? (d.streak || 0) + 1 : 1; d.lastDone = d.day; d.done = true;
+  d.best = Math.max(d.best || 0, d.streak); d.plays = (d.plays || 0) + 1; d.hitsSum = (d.hitsSum || 0) + dailyHits(d.row);
   saveDaily(d);
+  unlock('daily');
+  if (dailyHits(d.row) >= DAILY_N) unlock('daily10');
+  if (d.streak >= 7) unlock('daily7');
 }
 function endDaily(reason) {
   const d = S.daily;
@@ -4877,18 +4996,44 @@ try {
   if (['5', '7', '10'].includes(o.target)) $('target').value = o.target;
 } catch {}
 
+let statsWho = null; // gracz wybrany w statystykach (klucz)
 function renderStats() {
-  const s = loadStats();
-  const list = Object.values(s.players).sort((a, b) => b.games - a.games || b.hits - a.hits);
-  $('statsBox').classList.toggle('hidden', !s.games);
-  $('statsGames').textContent = plural(s.games, 'gra', 'gry', 'gier');
-  const fav = Object.entries(s.decks).sort((a, b) => b[1] - a[1])[0];
-  const favName = fav ? (DECKS[fav[0]] ? DECKS[fav[0]].name : 'Własny motyw') : '';
-  $('statsBody').innerHTML = `<div class="stats-wrap"><table class="stats"><thead><tr><th>Gracz</th><th>Gry</th><th>Wygrane</th><th>Trafność</th><th>Seria</th><th>Najlepiej</th></tr></thead><tbody>`
-    + list.map(p => `<tr><td>${esc(p.name)}</td><td>${p.games}</td><td>${p.wins}</td><td>${pct(p.hits, p.tries)}</td><td>${p.best}</td><td>${bestDecade(p.dec)}</td></tr>`).join('')
-    + `</tbody></table></div>` + (favName ? `<p class="sub">Najczęściej grana talia: <b>${esc(favName)}</b> (${plural(fav[1], 'raz', 'razy', 'razy')}).</p>` : '');
+  const s = loadStats(), a = loadAch(), d = loadDaily();
+  const got = ACH.filter(x => a[x[0]]).length;
+  const list = Object.entries(s.players).sort((x, y) => y[1].games - x[1].games || y[1].hits - x[1].hits);
+  $('statsGames').textContent = `${plural(s.games, 'gra', 'gry', 'gier')} · ${got}/${ACH.length} 🏆`;
+  const soloB = Math.max(...['', '_easy'].map(x => { try { return parseInt(localStorage.getItem('pmm_solo_best' + x), 10) || 0; } catch { return 0; } }));
+  const fav = Object.entries(s.decks).sort((x, y) => y[1] - x[1])[0];
+  const favName = fav ? (DECKS[fav[0]] ? DECKS[fav[0]].name : 'Własny motyw') : '—';
+  const kpi = (v, t) => `<div class="kpi"><b>${v}</b><span>${t}</span></div>`;
+  let h = `<div class="kpis">${kpi(s.games, 'rozegranych gier')}${kpi(s.exact || 0, 'lat co do joty')}${kpi(s.steals || 0, 'udanych przejęć')}`
+    + `${kpi(soloB, 'rekord solo')}${kpi(d.plays ? (d.hitsSum / d.plays).toFixed(1) + '/10' : '—', `średnio w wyzwaniu${d.plays ? ' (' + d.plays + '×)' : ''}`)}`
+    + `${kpi(d.best || d.streak || 0, 'najdłuższa seria dni')}</div>`
+    + (fav ? `<p class="sub" style="margin-top:8px">Najczęściej grana talia: <b>${esc(favName)}</b> (${plural(fav[1], 'raz', 'razy', 'razy')}).</p>` : '');
+  h += `<div class="stats-h">Osiągnięcia ${got}/${ACH.length}</div><div class="ach-grid">`
+    + ACH.map(([id, ico, name, desc]) => `<div class="ach ${a[id] ? 'on' : 'off'}" title="${a[id] ? 'Zdobyte ' + new Date(a[id]).toLocaleDateString('pl-PL') : 'Jeszcze nie zdobyte'}"><span class="ico">${ico}</span><span><b>${esc(name)}</b><small>${esc(desc)}</small></span></div>`).join('')
+    + `</div>`;
+  if (list.length) {
+    h += `<div class="stats-h">Gracze</div><div class="stats-wrap"><table class="stats"><thead><tr><th>Gracz</th><th>Gry</th><th>Wygrane</th><th>Trafność</th><th>Seria</th><th>Rok w punkt</th><th>Najlepsza talia</th></tr></thead><tbody>`
+      + list.map(([, p]) => `<tr><td>${esc(p.name)}</td><td>${p.games}</td><td>${p.wins}</td><td>${pct(p.hits, p.tries)}</td><td>${p.best}</td><td>${p.exact || 0}</td><td>${esc(bestDeck(p.dk))}</td></tr>`).join('')
+      + `</tbody></table></div>`;
+    if (!statsWho || !s.players[statsWho]) statsWho = list[0][0];
+    const me = s.players[statsWho];
+    const decs = Object.entries(me.dec).filter(([, e]) => e.t).sort((x, y) => x[0] - y[0]);
+    h += `<div class="stats-h">Skuteczność w dekadach</div>`
+      + (list.length > 1 ? `<div class="pchips">${list.map(([k, p]) => `<button type="button" data-who="${esc(k)}" aria-pressed="${k === statsWho}">${esc(p.name)}</button>`).join('')}</div>` : '')
+      + (decs.length ? `<div class="decbars">${decs.map(([dd, e]) => `<div class="decbar"><span>${dd < 2000 ? `${String(dd).slice(2)}.` : dd}</span><i style="--w:${Math.round(100 * e.h / e.t)}%"></i><span>${e.h}/${e.t} · ${pct(e.h, e.t)}</span></div>`).join('')}</div>` : '<p class="sub">Brak danych.</p>')
+      + `<p class="sub" style="margin-top:8px">Najmocniejsza dekada: <b>${bestDecade(me.dec)}</b></p>`;
+  }
+  $('statsBody').innerHTML = h;
 }
-$('clearStats').addEventListener('click', () => { saveStats({ games: 0, decks: {}, players: {} }); renderStats(); });
+$('statsBody').addEventListener('click', e => { const b = e.target.closest('[data-who]'); if (b) { statsWho = b.dataset.who; renderStats(); } });
+$('clearStats').addEventListener('click', () => {
+  if (!confirm('Wyczyścić statystyki i osiągnięcia z tej przeglądarki?')) return;
+  saveStats({ games: 0, decks: {}, players: {} });
+  try { localStorage.removeItem(ACH_KEY); } catch {}
+  renderStats();
+});
 
 renderDeckTiles(); updateDeckInfo(); renderModes(); renderTeamsToggle(); renderReports(); renderSound(); renderStats();
 </script>
